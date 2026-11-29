@@ -12,6 +12,9 @@ import json
 
 import web
 
+from agent.tools.scheduler.feed_watch import normalize_feed_filters
+from agent.tools.scheduler.github_release import MIN_CHECK_SECONDS
+from agent.tools.scheduler.scheduler_service import WATCH_ACTION_TYPES
 from channel.web.core._common import _request_agent_id, _require_auth
 from common.log import logger
 from config import conf
@@ -97,7 +100,7 @@ class SchedulerRunsHandler:
         _require_auth()
         web.header('Content-Type', 'application/json; charset=utf-8')
         try:
-            params = web.input(agent_id='', task_id='', limit='100', since='', offset='0')
+            params = web.input(agent_id='', task_id='', limit='100', since='', finished_since='', offset='0')
             requested = _request_agent_id(params)
             task_id = (getattr(params, 'task_id', '') or '').strip()
             try:
@@ -110,15 +113,16 @@ class SchedulerRunsHandler:
                 offset = max(0, int(getattr(params, 'offset', '0') or 0))
             except (TypeError, ValueError):
                 offset = 0
-            # ``since`` (epoch seconds) powers the client's cross-session
-            # scheduler poll: return only executions started after the last one
-            # it saw, so a background window/tab can surface a notification for a
-            # task that fired in a session the user isn't currently viewing.
             since_raw = (getattr(params, 'since', '') or '').strip()
             try:
                 since = int(since_raw) if since_raw else None
             except (TypeError, ValueError):
                 since = None
+            finished_raw = (getattr(params, 'finished_since', '') or '').strip()
+            try:
+                finished_since = int(finished_raw) if finished_raw else None
+            except ValueError:
+                return json.dumps({"status": "error", "message": "Invalid completion time"})
 
             from agent.memory import get_conversation_store
             store = get_conversation_store()
@@ -132,6 +136,7 @@ class SchedulerRunsHandler:
                 since=since,
                 limit=limit,
                 offset=offset,
+                finished_since=finished_since,
             )
             # Flatten the light extras index onto each row so the client needs no
             # knowledge of the sidecar shape.
@@ -152,10 +157,8 @@ class SchedulerRunsHandler:
 class SchedulerRunDetailHandler:
     """One execution's full detail for the history detail dialog.
 
-    The list view shows the short ``output_preview`` kept on the run row; opening
-    a record fetches the full delivered body by joining back to the receiver's
-    session (best-effort — see ``ConversationStore.get_run_detail``). Falls back
-    to the preview when the session copy was pruned or never injected.
+    The list shows the short preview. Opening a record fetches the original
+    delivered body, with a session-history lookup for older runs.
     """
 
     def GET(self):
@@ -179,6 +182,57 @@ class SchedulerRunDetailHandler:
         except Exception as e:
             logger.error(f"[WebChannel] Scheduler run detail API error: {e}")
             return json.dumps({"status": "error", "message": str(e)})
+
+
+def _is_inbox_item(run):
+    return (
+        run is not None and run["task_source"] == "scheduler"
+        and run["status"] == "done"
+        and bool((run.get("extras") or {}).get("output_preview"))
+    )
+
+
+class SchedulerInboxHandler:
+    def GET(self):
+        _require_auth()
+        web.header("Content-Type", "application/json; charset=utf-8")
+        try:
+            from agent.memory import get_conversation_store
+
+            params = web.input(offset="0", unread="")
+            offset = max(0, int(params.offset))
+            page_size = 30
+            store = get_conversation_store()
+            runs = store.list_runs(
+                task_source="scheduler", delivered_only=True, limit=page_size + 1, offset=offset,
+                inbox_unread_only=getattr(params, "unread", "") == "1",
+            ) if store is not None else []
+            return json.dumps({
+                "status": "success", "items": runs[:page_size], "has_more": len(runs) > page_size,
+            }, ensure_ascii=False)
+        except Exception as exc:
+            logger.error(f"[WebChannel] Scheduler inbox error: {exc}")
+            return json.dumps({"status": "error", "message": str(exc)})
+
+
+class SchedulerInboxReadHandler:
+    def POST(self):
+        _require_auth()
+        web.header("Content-Type", "application/json; charset=utf-8")
+        try:
+            from agent.memory import get_conversation_store
+
+            run_id = json.loads(web.data()).get("run_id")
+            if not isinstance(run_id, str) or not run_id:
+                raise ValueError("run_id required")
+            store = get_conversation_store()
+            if store is None or not _is_inbox_item(store.get_run(run_id)):
+                raise ValueError("Inbox item not found")
+            if not store.update_run_extras(run_id, {"inbox_read": True}):
+                raise ValueError("Inbox item not found")
+            return json.dumps({"status": "success"})
+        except Exception as exc:
+            return json.dumps({"status": "error", "message": str(exc)})
 
 
 class SchedulerRunDeleteHandler:
@@ -288,13 +342,34 @@ class SchedulerUpdateHandler:
             original_task = store.get_task(task_id)
             if not original_task:
                 return json.dumps({"status": "error", "message": f"Task '{task_id}' not found"})
-            
+
+            is_watch = (original_task.get("action") or {}).get("type") in WATCH_ACTION_TYPES
+            filters = normalize_feed_filters(body)
+            if filters and (original_task.get("action") or {}).get("type") != "feed_watch":
+                return json.dumps({"status": "error", "message": "Keyword filters are only available for RSS or Atom watches."})
+            if is_watch and "action" in body:
+                return json.dumps({"status": "error", "message": "The source and recipient of a watch cannot be edited."})
+
             # Build updates dict
             updates = {}
             if "name" in body:
                 updates["name"] = body["name"]
             if "enabled" in body:
                 updates["enabled"] = body["enabled"]
+            if "feishu_mirror" in body:
+                from agent.tools.scheduler.integration import get_feishu_private_recipient
+
+                mirror = body["feishu_mirror"]
+                if mirror is not None:
+                    action_channel = (original_task.get("action") or {}).get("channel_type")
+                    if action_channel != "web" or not isinstance(mirror, dict):
+                        raise ValueError("Select a Feishu private chat for a Web task.")
+                    instance_id, receiver = mirror.get("instance_id"), mirror.get("receiver")
+                    recipient = get_feishu_private_recipient(instance_id, receiver)
+                    if recipient is None:
+                        raise ValueError("Select a trusted Feishu private chat.")
+                    mirror = {"instance_id": instance_id, "receiver": receiver}
+                updates["feishu_mirror"] = mirror
             
             # Update schedule
             if "schedule" in body:
@@ -304,6 +379,15 @@ class SchedulerUpdateHandler:
                         "status": "error",
                         "message": "schedule must be an object with a type"
                     }, ensure_ascii=False)
+                if is_watch and (
+                    schedule_patch["type"] != "interval"
+                    or type(schedule_patch.get("seconds")) is not int
+                    or schedule_patch["seconds"] < MIN_CHECK_SECONDS
+                ):
+                    return json.dumps({
+                        "status": "error",
+                        "message": f"A watch requires an interval of at least {MIN_CHECK_SECONDS} seconds.",
+                    })
                 updates["schedule"] = schedule_patch
                 # If schedule config changed, recalculate next_run_at
                 # Build merged temp task data for calculation (without modifying the original object)
@@ -428,7 +512,10 @@ class SchedulerUpdateHandler:
                     if next_run:
                         updates["next_run_at"] = next_run.isoformat()
             
-            store.update_task(task_id, updates)
+            if filters:
+                store.update_task(task_id, updates, feed_filters=filters)
+            else:
+                store.update_task(task_id, updates)
             task = store.get_task(task_id)
             return json.dumps({"status": "success", "task": task}, ensure_ascii=False)
         except Exception as e:

@@ -16,6 +16,7 @@ const VIEW_META = {
     knowledge:{ group: 'nav_manage',  page: 'menu_knowledge' },
     channels: { group: 'nav_manage',  page: 'menu_channels' },
     tasks:    { group: 'nav_manage',  page: 'menu_tasks' },
+    inbox:    { group: 'nav_chat',    page: 'menu_inbox' },
     logs:     { group: 'nav_monitor', page: 'menu_logs' },
     // An artifact or link the user put in the menu; menu.js names it in the breadcrumb.
     custom:   { group: 'nav_chat',    page: 'menu_chat' },
@@ -113,6 +114,10 @@ document.getElementById('sidebar-nav').addEventListener('click', e => {
     }
     const item = e.target.closest('.sidebar-item');
     if (!item) return;
+    if (item.dataset.view === 'inbox') {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+    }
     if (item.dataset.menuId) menuOpenItem(item.dataset.menuId);
     else navigateTo(item.dataset.view);
 });
@@ -226,7 +231,13 @@ function navigateTo(viewId, tab) {
     // it with.
     else if (viewId === 'knowledge') { loadKnowledgeView(); if (tab) switchKnowledgeTab(tab); }
     else if (viewId === 'channels') loadChannelsView();
-    else if (viewId === 'tasks') { switchTasksTab(tab || 'tasks'); loadTasksView(); }
+    else if (viewId === 'inbox') loadInbox();
+    else if (viewId === 'tasks') {
+        // Tasks can be created or changed in chat while this view is closed.
+        tasksLoaded = false;
+        switchTasksTab(tab || 'tasks');
+        loadTasksView();
+    }
     else if (viewId === 'logs') startLogStream();
     else if (viewId === 'artifacts') loadArtifactsView();
     else if (viewId === 'custom') menuShowPage(tab);

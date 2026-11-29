@@ -134,10 +134,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
   // Show a native OS notification; clicking it focuses the window and asks the
   // renderer (via onOpenSession) to open the given session.
-  notify: (payload: { title?: string; body?: string; sessionId?: string; silent?: boolean; force?: boolean }) =>
+  notify: (payload: { title?: string; body?: string; sessionId?: string; agentId?: string; silent?: boolean; force?: boolean }) =>
     ipcRenderer.invoke('notify', payload) as Promise<boolean>,
-  onOpenSession: (callback: (sessionId: string) => void) => {
-    const handler = (_event: unknown, sessionId: string) => callback(sessionId)
+  onOpenSession: (callback: (sessionId: string, agentId?: string) => void) => {
+    const handler = (_event: unknown, sessionId: string, agentId?: string) => callback(sessionId, agentId)
     ipcRenderer.on('open-session', handler)
     return () => ipcRenderer.removeListener('open-session', handler)
   },

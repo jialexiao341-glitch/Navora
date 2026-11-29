@@ -12,7 +12,7 @@
 // forceScheduledNotification) for web/desktop scheduled deliveries the user
 // isn't currently watching. The message body itself is already persisted to the
 // session history, so clicking the notification just jumps there and loads it.
-let schedulerNotifySince = Math.floor(Date.now() / 1000);  // ignore pre-load history
+let schedulerNotifySince = Math.floor(Date.now() / 1000) - 1;
 let schedulerNotifyStarted = false;
 
 function startSchedulerNotifyPolling() {
@@ -26,21 +26,21 @@ function startSchedulerNotifyPolling() {
         // that lacks agent_id=, which would wrongly scope this poll to whatever
         // Agent the user has selected and hide other Agents' runs. Pre-supplying
         // agent_id= (empty -> whole team on the backend) opts out of that.
-        fetch(`/api/scheduler/runs?since=${schedulerNotifySince}&limit=20&agent_id=`)
+        // Keep one second of overlap: multiple runs can finish in the same
+        // second, and notification claims already deduplicate by run ID.
+        const pollStarted = Math.floor(Date.now() / 1000) - 1;
+        fetch(`/api/scheduler/runs?finished_since=${schedulerNotifySince}&limit=500&agent_id=`)
             .then(r => r.json())
             .then(data => {
                 if (data && data.status === 'success' && Array.isArray(data.runs)) {
-                    // Oldest first so notifications arrive in execution order and
-                    // schedulerNotifySince advances monotonically.
-                    const runs = data.runs.slice().sort(
-                        (a, b) => (a.started_at || 0) - (b.started_at || 0)
-                    );
-                    for (const run of runs) {
-                        if (run.started_at && run.started_at > schedulerNotifySince) {
-                            schedulerNotifySince = run.started_at;
-                        }
+                    if (data.runs.some(run => isScheduledWatch(run.action_type))) {
+                        refreshScheduledWatches();
+                    }
+                    refreshInboxAfterRuns(data.runs);
+                    for (const run of data.runs.slice().reverse()) {
                         maybeNotifyScheduledRun(run);
                     }
+                    schedulerNotifySince = pollStarted;
                 }
             })
             .catch(() => { /* transient; keep polling */ })
@@ -74,6 +74,8 @@ function maybeNotifyScheduledRun(run) {
     if (channel && channel !== 'web') return;
     // Skip failed runs — nothing was delivered to the session to jump to.
     if (run.status && run.status !== 'done') return;
+    // A baseline or unchanged release is a successful check with no alert.
+    if (isScheduledWatch(run.action_type) && !run.output_preview) return;
     const sid = run.session_id;
     if (!sid) return;
 

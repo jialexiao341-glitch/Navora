@@ -1,0 +1,54 @@
+                <div id="view-inbox" class="view">
+                    <section class="inbox-shell" aria-labelledby="inbox-title">
+                        <header class="inbox-header">
+                            <h1 id="inbox-title" data-i18n="menu_inbox">收件箱</h1>
+                            <button id="inbox-refresh" class="inbox-action" type="button">
+                                <i class="fas fa-rotate-right" aria-hidden="true"></i>
+                                <span data-i18n="inbox_refresh">刷新</span>
+                            </button>
+                        </header>
+                        <div id="inbox-layout" class="inbox-layout">
+                            <section class="inbox-list-pane" aria-labelledby="inbox-title">
+                                <div class="inbox-filters">
+                                    <button type="button" data-inbox-filter="all" aria-pressed="true" data-i18n="inbox_filter_all">全部</button>
+                                    <button type="button" data-inbox-filter="unread" aria-pressed="false" data-i18n="inbox_filter_unread">未读</button>
+                                </div>
+                                <div class="inbox-list-scroll">
+                                    <p id="inbox-status" role="status" class="inbox-status" hidden></p>
+                                    <ul id="inbox-items" class="inbox-items"></ul>
+                                    <button id="inbox-more" type="button" class="inbox-action inbox-more" hidden data-i18n="inbox_more">加载更多</button>
+                                </div>
+                            </section>
+                            <section class="inbox-reader" aria-label="提醒详情" data-i18n-aria-label="inbox_details">
+                                <button id="inbox-back" class="inbox-action inbox-back" type="button">
+                                    <i class="fas fa-arrow-left" aria-hidden="true"></i>
+                                    <span data-i18n="inbox_back">返回列表</span>
+                                </button>
+                                <div id="inbox-reader-empty" class="inbox-reader-empty">
+                                    <span class="inbox-reader-icon"><i class="fas fa-envelope-open" aria-hidden="true"></i></span>
+                                    <p data-i18n="inbox_select">选择一条提醒查看详情</p>
+                                </div>
+                                <article id="inbox-reader-content" class="inbox-reader-content" hidden>
+                                    <header class="inbox-message-header">
+                                        <h2 id="inbox-message-title" tabindex="-1"></h2>
+                                        <div class="inbox-message-meta">
+                                            <span id="inbox-message-source"></span>
+                                            <time id="inbox-message-time"></time>
+                                            <span id="inbox-message-feishu" hidden></span>
+                                        </div>
+                                        <div class="inbox-message-actions">
+                                            <button id="inbox-open-task" type="button" class="inbox-action" data-i18n="inbox_task">打开任务</button>
+                                            <button id="inbox-open-chat" type="button" class="inbox-action" data-i18n="inbox_chat">打开原对话</button>
+                                        </div>
+                                        <p id="inbox-reader-status" role="status" class="inbox-status" hidden></p>
+                                    </header>
+                                    <section class="inbox-original" aria-labelledby="inbox-original-title">
+                                        <h3 id="inbox-original-title" data-i18n="inbox_original">原始消息</h3>
+                                        <p id="inbox-original-status" role="status" class="inbox-original-status" hidden></p>
+                                        <div id="inbox-message-body" class="inbox-message-body msg-content agent-content-body"></div>
+                                    </section>
+                                </article>
+                            </section>
+                        </div>
+                    </section>
+                </div>

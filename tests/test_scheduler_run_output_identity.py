@@ -92,15 +92,26 @@ def test_same_second_deliveries_recover_their_own_full_body(runtime, owner):
 
 
 @pytest.mark.parametrize("owner", ["default", "helper"])
-def test_pruned_run_uses_its_preview_instead_of_another_delivery(runtime, owner):
+def test_pruned_run_retains_its_original_delivery(runtime, owner):
     bridge, _ = runtime
     store, first = deliver(bridge, owner, "first", "First delivered report")
     _, second = deliver(bridge, owner, "second", "Second delivered report")
     assert store.prune_scheduled_messages("chat", keep_last_n=1) == 2
     detail = store.get_run_detail(first)
-    assert detail["full_output"] is None
+    assert detail["full_output"] == "First delivered report"
     assert detail["output_preview"] == "First delivered report"
     assert store.get_run_detail(second)["full_output"] == "Second delivered report"
+
+
+def test_legacy_associated_run_still_recovers_the_session_original(runtime):
+    bridge, _ = runtime
+    store, run_id = deliver(bridge, "helper", "legacy-associated", "Original delivery")
+    with sqlite3.connect(store._db_path) as connection:
+        connection.execute(
+            "UPDATE runs SET extras = json_remove(extras, '$.delivered_output') WHERE run_id = ?",
+            (run_id,),
+        )
+    assert store.get_run_detail(run_id)["full_output"] == "Original delivery"
 
 
 def test_legacy_unassociated_run_never_borrows_current_message(runtime):

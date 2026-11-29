@@ -217,6 +217,7 @@ function refreshTaskRecipients() {
 function openTaskCreateModal() {
     taskModalMode = 'create';
     currentEditingTask = null;
+    document.getElementById('task-feishu-mirror-wrap').classList.add('hidden');
 
     const overlay = document.getElementById('task-edit-modal-overlay');
     const titleEl = document.querySelector('#task-edit-modal-overlay h3');
@@ -271,16 +272,23 @@ function initTaskScheduleDropdown(value) {
         { value: 'interval', label: t('task_schedule_interval') },
         { value: 'once', label: t('task_schedule_once') },
     ];
-    initDropdown(el, opts, value || 'cron', () => updateTaskScheduleFields());
+    const isWatch = isScheduledWatch(currentEditingTask?.action?.type);
+    el.classList.toggle('cfg-dropdown-disabled', isWatch);
+    initDropdown(el, isWatch ? opts.filter(option => option.value === 'interval') : opts,
+        value || 'cron', () => updateTaskScheduleFields());
 }
 
 function initTaskActionDropdown(value) {
     const el = document.getElementById('task-edit-action-type');
     if (!el) return;
-    const opts = [
+    const isWatch = isScheduledWatch(value);
+    const opts = isWatch ? [
+        { value, label: t('task_action_' + value) },
+    ] : [
         { value: 'send_message', label: t('task_action_send_message') },
         { value: 'agent_task', label: t('task_action_agent_task') },
     ];
+    el.classList.toggle('cfg-dropdown-disabled', isWatch);
     initDropdown(el, opts, value || 'send_message', () => updateTaskActionLabel());
 }
 
@@ -338,6 +346,7 @@ function refreshTaskOwnerChipFromInstance(instanceId) {
 function openTaskEditModal(task) {
     taskModalMode = 'edit';
     currentEditingTask = task;
+    loadTaskFeishuMirror(task);
     const overlay = document.getElementById('task-edit-modal-overlay');
     const titleEl = document.querySelector('#task-edit-modal-overlay h3');
     const subtitle = document.getElementById('task-edit-modal-subtitle');
@@ -392,7 +401,9 @@ function openTaskEditModal(task) {
     const action = task.action || {};
     initTaskActionDropdown(action.type || 'send_message');
     receiverInput.value = action.receiver || '';
-    contentInput.value = action.content || action.task_description || '';
+    contentInput.value = action.repository || action.feed_url || action.content || action.task_description || '';
+    document.getElementById('task-feed-include').value = (action.include_keywords || []).join('\n');
+    document.getElementById('task-feed-exclude').value = (action.exclude_keywords || []).join('\n');
 
     // Channel/recipient presentation depends on the task's channel:
     //   - Web tasks target a chat session, not a switchable contact, so keep the
@@ -401,7 +412,7 @@ function openTaskEditModal(task) {
     //     preselected to the task's current values, so the channel instance and the
     //     recipient can both be switched here just like when creating.
     const channelType = action.channel_type || 'web';
-    if (channelType === 'web') {
+    if (channelType === 'web' || isScheduledWatch(action.type)) {
         document.getElementById('task-edit-recipient-wrap').classList.add('hidden');
         document.getElementById('task-edit-instance-wrap').classList.add('hidden');
         document.getElementById('task-edit-channel-wrap').classList.remove('hidden');
@@ -428,6 +439,44 @@ function closeTaskEditModal() {
     currentEditingTask = null;
 }
 
+function feishuMirrorKey(mirror) {
+    return mirror ? JSON.stringify([mirror.instance_id, mirror.receiver]) : '';
+}
+
+async function loadTaskFeishuMirror(task) {
+    const wrap = document.getElementById('task-feishu-mirror-wrap');
+    const select = document.getElementById('task-feishu-mirror');
+    const hint = document.getElementById('task-feishu-mirror-hint');
+    const visible = task.action?.channel_type === 'web';
+    wrap.classList.toggle('hidden', !visible);
+    select.disabled = true;
+    const saved = feishuMirrorKey(task.feishu_mirror);
+    select.replaceChildren(new Option(t('task_feishu_none'), ''));
+    if (saved) select.add(new Option(t('task_feishu_saved'), saved));
+    select.value = saved;
+    hint.textContent = '';
+    if (!visible) return;
+    try {
+        const res = await fetch('/api/scheduler/recipients?agent_id=');
+        const result = await res.json();
+        if (currentEditingTask !== task) return;
+        if (!res.ok || result.status !== 'success') throw new Error('recipients');
+        const recipients = result.recipients.filter(item => item.channel_type === 'feishu' && item.is_group === false);
+        select.replaceChildren(new Option(t('task_feishu_none'), ''));
+        for (const item of recipients) {
+            select.add(new Option(`${item.instance_name} · ${item.name || item.receiver}`, feishuMirrorKey(item)));
+        }
+        if (saved && !recipients.some(item => feishuMirrorKey(item) === saved)) {
+            select.add(new Option(t('task_feishu_saved'), saved));
+        }
+        select.value = saved;
+        select.disabled = false;
+        hint.textContent = recipients.length ? '' : t('task_feishu_no_contact');
+    } catch (_) {
+        if (currentEditingTask === task) hint.textContent = t('task_feishu_load_failed');
+    }
+}
+
 function updateTaskScheduleFields() {
     const scheduleType = getDropdownValue(document.getElementById('task-edit-schedule-type')) || 'cron';
     const cronWrap = document.getElementById('task-edit-cron-wrap');
@@ -448,8 +497,13 @@ function updateTaskActionLabel() {
     const actionType = getDropdownValue(document.getElementById('task-edit-action-type')) || 'send_message';
     const label = document.getElementById('task-edit-content-label');
     const content = document.getElementById('task-edit-content');
+    document.getElementById('task-feed-filters').classList.toggle('hidden', actionType !== 'feed_watch');
     
-    if (actionType === 'send_message') {
+    content.readOnly = isScheduledWatch(actionType);
+    if (content.readOnly) {
+        label.textContent = t(actionType === 'github_release' ? 'task_watch_repository' : 'task_watch_feed_url');
+        content.placeholder = '';
+    } else if (actionType === 'send_message') {
         // A fixed-message task delivers this text verbatim, so both the label and
         // the placeholder read "Fixed Content".
         label.textContent = t('task_fixed_content');
@@ -635,18 +689,19 @@ function saveTaskEdit() {
     
     if (actionType === 'send_message') {
         action.content = content;
-    } else {
+    } else if (actionType === 'agent_task') {
         action.task_description = content;
     }
     
-    if (wasWeb) {
+    const isWatch = isScheduledWatch(actionType);
+    if (!isWatch && wasWeb) {
         // Web target isn't switchable: keep the original session receiver/channel.
         action.channel_type = origAction.channel_type || 'web';
         action.receiver = origAction.receiver || '';
         action.receiver_name = origAction.receiver_name || '';
         action.is_group = origAction.is_group || false;
         action.notify_session_id = origAction.notify_session_id || '';
-    } else {
+    } else if (!isWatch) {
         // IM task: channel instance + recipient can be switched via the picker,
         // exactly like create. Read them back from the two-step selection.
         if (!selectedTaskInstanceId) {
@@ -687,8 +742,26 @@ function saveTaskEdit() {
         name: name,
         enabled: enabledInput.checked,
         schedule: schedule,
-        action: action
     };
+    if (!isWatch) payload.action = action;
+    if (isWatch && schedule.seconds === previousSchedule.seconds) delete payload.schedule;
+    if (actionType === 'feed_watch') {
+        const keywords = id => document.getElementById(id).value
+            .split(/[\r\n,，]+/).map(word => word.trim()).filter(Boolean);
+        const include = keywords('task-feed-include');
+        const exclude = keywords('task-feed-exclude');
+        if (JSON.stringify(include) !== JSON.stringify(origAction.include_keywords || [])) {
+            payload.include_keywords = include;
+        }
+        if (JSON.stringify(exclude) !== JSON.stringify(origAction.exclude_keywords || [])) {
+            payload.exclude_keywords = exclude;
+        }
+    }
+    const mirrorSelect = document.getElementById('task-feishu-mirror');
+    if (wasWeb && !mirrorSelect.disabled && mirrorSelect.value !== feishuMirrorKey(currentEditingTask.feishu_mirror)) {
+        const [instance_id, receiver] = mirrorSelect.value ? JSON.parse(mirrorSelect.value) : [];
+        payload.feishu_mirror = instance_id ? { instance_id, receiver } : null;
+    }
     
     fetch('/api/scheduler/update', {
         method: 'POST',

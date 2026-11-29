@@ -60,10 +60,10 @@
 
     // Notification click -> focus & switch session.
     if (typeof api.onOpenSession === 'function') {
-        api.onOpenSession(function(sessionId) {
+        api.onOpenSession(function(sessionId, agentId) {
             if (!sessionId) return;
             if (typeof navigateTo === 'function') navigateTo('chat');
-            if (typeof switchSession === 'function') switchSession(sessionId);
+            if (typeof switchSession === 'function') switchSession(sessionId, agentId);
         });
     }
 

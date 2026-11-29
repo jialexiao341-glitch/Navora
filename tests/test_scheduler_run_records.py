@@ -4,8 +4,6 @@ rows tagged with the owning ``agent_id`` — so task history JOINs cleanly with
 everything else and needs no side-car store.
 """
 
-from pathlib import Path
-
 import pytest
 
 from agent.memory import (
@@ -65,6 +63,52 @@ def test_successful_run_is_recorded_done(monkeypatch, one_agent):
     assert row["session_id"] == "sess-1"
 
 
+def test_feishu_mirror_failure_keeps_the_inbox_alert_and_does_not_retry_primary(monkeypatch, one_agent):
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from agent.tools.scheduler import integration
+
+    task = _task()
+    task["action"]["channel_type"] = "web"
+    task["feishu_mirror"] = {"instance_id": "work-bot", "receiver": "open-id"}
+    directory = Mock()
+    directory.get.return_value = {"channel_type": "feishu", "receiver": "open-id", "is_group": False}
+    channel = Mock(channel_type="feishu")
+    channel.send.side_effect = RuntimeError("offline")
+    manager = Mock()
+    manager.get_channel.return_value = channel
+
+    def deliver(*args, output_sink, **kwargs):
+        output_sink["preview"] = "New article"
+        return True
+
+    monkeypatch.setattr(integration, "_is_channel_ready", lambda *args: True)
+    monkeypatch.setattr(integration, "_execute_send_message", deliver)
+    monkeypatch.setattr(integration, "get_task_store", lambda: SimpleNamespace(get_task=lambda _: task))
+    monkeypatch.setattr(integration, "get_recipient_store", lambda: directory)
+    monkeypatch.setattr("common.channel_registry.get_channel_manager", lambda: manager)
+
+    assert integration._run_scheduled_task(task, object(), "default") is True
+    manager.get_channel.assert_called_once_with("work-bot")
+    channel.send.assert_called_once()
+    reply, context = channel.send.call_args.args
+    assert reply.content == "New article"
+    assert context["receive_id_type"] == "open_id"
+    assert context["isgroup"] is False
+    run, = get_conversation_store().list_runs(task_source="scheduler", delivered_only=True)
+    assert run["extras"]["feishu_mirror_status"] == "failed"
+
+    channel.send.side_effect = None
+    channel.send.return_value = None
+    assert integration._mirror_inbox_to_feishu(task, "Recovered") == "sent"
+
+    directory.get.return_value["is_group"] = True
+    channel.send.reset_mock()
+    assert integration._mirror_inbox_to_feishu(task, "Group content") == "unavailable"
+    channel.send.assert_not_called()
+
+
 def test_run_extras_capture_trigger_and_output_preview(monkeypatch, one_agent):
     """A recorded run keeps a light index of what fired it and what it sent:
     ``trigger`` (scheduled vs manual) and a short ``output_preview`` snippet."""
@@ -106,13 +150,17 @@ def test_output_preview_is_truncated(monkeypatch, one_agent):
 
     integration._run_scheduled_task(_task(), agent_bridge=object(), agent_id="default")
 
-    extras = get_conversation_store().list_runs(task_source="scheduler")[0]["extras"]
+    ledger = get_conversation_store()
+    run, = ledger.list_runs(task_source="scheduler")
+    extras = run["extras"]
     preview = extras["output_preview"]
     # Truncated to the limit plus a trailing ellipsis so a clipped preview never
     # reads as the whole message.
     assert preview.endswith("…")
     assert len(preview.rstrip("…")) <= integration._OUTPUT_PREVIEW_LIMIT
     assert len(preview) == integration._OUTPUT_PREVIEW_LIMIT + 1
+    assert "delivered_output" not in extras
+    assert ledger.get_run_detail(run["run_id"])["full_output"] == long_body
 
 
 def test_failed_delivery_is_recorded_error(monkeypatch, one_agent):

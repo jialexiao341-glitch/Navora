@@ -5,6 +5,10 @@ Integration module for scheduler with AgentBridge
 import os
 import threading
 from typing import Dict
+from agent.tools.scheduler.feed_watch import MAX_ENTRIES, fetch_feed, matches_feed_filters
+from agent.tools.scheduler.github_release import fetch_latest_release
+from agent.tools.scheduler.scheduler_service import WATCH_ACTION_TYPES
+from agent.tools.scheduler.time_utils import utc_now
 from config import conf
 from common.log import logger
 from common.utils import expand_path
@@ -657,13 +661,7 @@ def _remember_delivered_output(
         )
 
 
-# Longest delivered-content snippet stored on a scheduler run for at-a-glance
-# history ("what did this task actually send?"). The complete text also lives in
-# the receiver's session and is recovered on demand via get_run_detail, but that
-# session copy is pruned aggressively (only the last few scheduler pairs survive)
-# — so this preview is the durable, always-available record and is kept roomy
-# enough to stand alone in the detail view. When the body exceeds this we append
-# an ellipsis so a truncated preview never looks like the whole message.
+# List views only need a snippet. The detail reader loads the original separately.
 _OUTPUT_PREVIEW_LIMIT = 1000
 
 
@@ -747,6 +745,118 @@ def _task_permission_mode(task: dict, agent_id: str = None) -> str:
     return current
 
 
+def _release_observation(action, release, previous):
+    seen = list((previous or {}).get("seen_release_ids", []))
+    content = ""
+    if release and release["id"] not in seen:
+        if previous is not None:
+            content = (
+                f"GitHub 新版本 · {action['repository']} · {release['tag']}\n\n"
+                f"[查看发布说明]({release['url']})"
+            )
+        seen.append(release["id"])
+    return {"release": release, "seen_release_ids": seen}, content
+
+
+_MARKDOWN_ESCAPE = str.maketrans({char: "\\" + char for char in "\\`*_{}[]()#+-.!|<>"})
+
+
+def _feed_observation(entries, previous, action=None):
+    seen = (previous or {}).get("seen_entry_ids", [])
+    seen_ids = set(seen)
+    new_entries = [
+        entry for entry in entries
+        if entry["id"] not in seen_ids and matches_feed_filters(entry, action or {})
+    ]
+    observed_ids = list(dict.fromkeys([entry["id"] for entry in entries] + seen))
+    state = {
+        "latest_entry": {key: entries[0][key] for key in ("id", "title", "url")} if entries else None,
+        "seen_entry_ids": observed_ids[:MAX_ENTRIES * 2],
+    }
+    if previous is None or not new_entries:
+        return state, ""
+    lines = [f"RSS / Atom 有 {len(new_entries)} 条更新", ""]
+    for entry in new_entries[:5]:
+        title = (entry["title"] or "查看条目").translate(_MARKDOWN_ESCAPE)
+        lines.append(f"- [{title}]({entry['url']})" if entry["url"] else f"- {title}")
+    if len(new_entries) > 5:
+        lines.append(f"- 另外 {len(new_entries) - 5} 条，请查看订阅源。")
+    return state, "\n".join(lines)
+
+
+def _execute_watch(task, agent_bridge, agent_id, sink, trigger):
+    action = task["action"]
+    is_release = action["type"] == "github_release"
+    try:
+        observation = fetch_latest_release(action["repository"]) if is_release else fetch_feed(action["feed_url"])
+    except ValueError as exc:
+        # Keep the last successful observation and retry on the normal cadence.
+        sink["error"] = str(exc)
+        return True
+
+    store = get_task_store()
+    current = store.get_task(task["id"])
+    if not current or current.get("action") != action:
+        return True
+    if trigger == "scheduled" and not current.get("enabled", True):
+        return True
+
+    previous = current.get("watch_state")
+    if is_release:
+        state, content = _release_observation(action, observation, previous)
+    else:
+        state, content = _feed_observation(observation, previous, action)
+    if content:
+        notice = {**task, "action": {**action, "content": content}}
+        if not _execute_send_message(notice, agent_bridge, agent_id, output_sink=sink):
+            return False
+    store.save_watch_state(task["id"], action, {**state, "checked_at": utc_now().isoformat()})
+    return True
+
+
+def get_feishu_private_recipient(instance_id, receiver):
+    """Resolve a known Feishu private chat for an exact bot instance."""
+    if not isinstance(instance_id, str) or not isinstance(receiver, str):
+        return None
+    if not instance_id or not receiver:
+        return None
+    directory = get_recipient_store()
+    recipient = directory.get(instance_id, receiver) if directory is not None else None
+    if recipient and recipient.get("channel_type") == "feishu" and recipient.get("is_group") is False:
+        return recipient
+    return None
+
+
+def _mirror_inbox_to_feishu(task, content):
+    """Try an opted-in delivery once, independently of the primary run."""
+    mirror = task.get("feishu_mirror")
+    if not mirror or (task.get("action") or {}).get("channel_type") != "web":
+        return ""
+    try:
+        from common.channel_registry import get_channel_manager
+
+        # A recipient can be revoked or unselected while execution is in flight.
+        current = get_task_store().get_task(task["id"])
+        mirror = current.get("feishu_mirror") if current and current.get("enabled", True) else None
+        if not mirror:
+            return ""
+        recipient = get_feishu_private_recipient(mirror.get("instance_id"), mirror.get("receiver"))
+        manager = get_channel_manager()
+        channel = manager.get_channel(mirror["instance_id"]) if manager and recipient else None
+        if channel is None or getattr(channel, "channel_type", "") != "feishu":
+            return "unavailable"
+        context = Context(ContextType.TEXT, content)
+        context["receiver"] = recipient["receiver"]
+        context["receive_id_type"] = "open_id"
+        context["isgroup"] = False
+        context["msg"] = None
+        delivered = channel.send(Reply(ReplyType.TEXT, content), context)
+        return "failed" if delivered is False else "sent"
+    except Exception as exc:
+        logger.warning(f"[Scheduler] Feishu inbox mirror failed for task {task['id']}: {type(exc).__name__}")
+        return "failed"
+
+
 def _run_scheduled_task(
     task: dict, agent_bridge, agent_id: str, trigger: str = "scheduled"
 ) -> bool:
@@ -759,8 +869,7 @@ def _run_scheduled_task(
     outcome. Run recording is best-effort and never changes the delivery result.
 
     A mutable ``sink`` collects the delivered content each ``_execute_*`` sends,
-    so the closing ``finish_run`` can store a short ``output_preview`` on the
-    run — a peek at "what did this send?" without opening the session.
+    so the closing ``finish_run`` can retain the original and a list preview.
     """
     action = task.get("action", {})
     action_type = action.get("type")
@@ -789,6 +898,8 @@ def _run_scheduled_task(
             ok = _execute_tool_call(task, agent_bridge, agent_id, output_sink=sink)
         elif action_type == "skill_call":
             ok = _execute_skill_call(task, agent_bridge, agent_id, output_sink=sink)
+        elif action_type in WATCH_ACTION_TYPES:
+            ok = _execute_watch(task, agent_bridge, agent_id, sink, trigger)
         else:
             logger.warning(f"[Scheduler] Task {task.get('id')}: unknown action type: {action_type}")
             # A permanent misconfiguration: retrying every tick can't help, so
@@ -796,9 +907,16 @@ def _run_scheduled_task(
             status = "error"
             error = f"unknown action type: {action_type}"
             return True
-        if not ok:
+        if sink.get("error"):
+            status = "error"
+            error = sink["error"]
+        elif not ok:
             status = "error"
             error = "deferred or delivery failed"
+        elif sink.get("preview"):
+            mirror_status = _mirror_inbox_to_feishu(task, sink["preview"])
+            if mirror_status:
+                sink["feishu_mirror_status"] = mirror_status
         return ok
     except Exception as e:
         status = "error"
@@ -808,14 +926,16 @@ def _run_scheduled_task(
         if run is not None:
             store, run_id = run
             extras = None
-            preview = (sink.get("preview") or "").strip()
+            delivered_output = sink.get("preview") or ""
+            preview = delivered_output.strip()
             if preview:
-                # Append an ellipsis on truncation so a clipped preview never
-                # reads as the complete message (the full body is recoverable
-                # via get_run_detail's join back to the session).
                 if len(preview) > _OUTPUT_PREVIEW_LIMIT:
                     preview = preview[:_OUTPUT_PREVIEW_LIMIT].rstrip() + "…"
                 extras = {"output_preview": preview}
+                if status == "done":
+                    extras["delivered_output"] = delivered_output
+                if sink.get("feishu_mirror_status"):
+                    extras["feishu_mirror_status"] = sink["feishu_mirror_status"]
             try:
                 store.finish_run(run_id, status=status, error=error, extras=extras)
             except Exception as e:

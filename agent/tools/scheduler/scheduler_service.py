@@ -17,6 +17,8 @@ from agent.tools.scheduler.time_utils import (
     task_timezone,
 )
 
+WATCH_ACTION_TYPES = ("github_release", "feed_watch")
+
 
 def _callable_accepts_two_positional(fn: Callable) -> bool:
     """Return True if ``fn`` can be called with two positional args.
@@ -264,6 +266,10 @@ class SchedulerService:
             next_run = parse_scheduled_time(next_run_str, task_timezone(task))
 
             if next_run < reference_now:
+                # Repository watches compare against persisted state. A check
+                # missed while offline still makes sense as soon as we restart.
+                if (task.get("action") or {}).get("type") in WATCH_ACTION_TYPES:
+                    return True
                 time_diff = (reference_now - next_run).total_seconds()
                 schedule = task.get("schedule", {})
                 schedule_type = schedule.get("type")

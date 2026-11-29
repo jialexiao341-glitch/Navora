@@ -176,6 +176,28 @@
                                          focus:outline-none focus:border-primary-500 transition-colors resize-none"
                                   placeholder="输入消息内容或任务描述"></textarea>
                     </div>
+                    <div id="task-feishu-mirror-wrap" class="hidden">
+                        <label for="task-feishu-mirror" class="block text-sm font-medium text-slate-600 dark:text-slate-400" data-i18n="task_feishu_mirror">同步到飞书私聊</label>
+                        <select id="task-feishu-mirror" aria-describedby="task-feishu-mirror-hint"
+                                class="mt-1 w-full rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-600 px-3 py-2 text-sm"></select>
+                        <p id="task-feishu-mirror-hint" role="status" class="mt-1 text-xs text-slate-500 dark:text-slate-400"></p>
+                    </div>
+                    <div id="task-feed-filters" class="hidden grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <label class="block text-sm font-medium text-slate-600 dark:text-slate-400">
+                            <span data-i18n="task_feed_include">包含词</span>
+                            <textarea id="task-feed-include" rows="2"
+                                      class="mt-1 w-full rounded-lg bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-slate-600 px-3 py-2"
+                                      aria-describedby="task-feed-filter-hint"></textarea>
+                        </label>
+                        <label class="block text-sm font-medium text-slate-600 dark:text-slate-400">
+                            <span data-i18n="task_feed_exclude">排除词</span>
+                            <textarea id="task-feed-exclude" rows="2"
+                                      class="mt-1 w-full rounded-lg bg-slate-50 dark:bg-white/5 border border-slate-200 dark:border-slate-600 px-3 py-2"
+                                      aria-describedby="task-feed-filter-hint"></textarea>
+                        </label>
+                        <p id="task-feed-filter-hint" class="sm:col-span-2 text-xs text-slate-500 dark:text-slate-400"
+                           data-i18n="task_feed_filter_hint">用换行或逗号分隔。命中任意包含词即可，排除词优先。</p>
+                    </div>
                 </div>
             </div>
             <div class="flex items-center justify-between gap-3 px-6 py-4 border-t border-slate-100 dark:border-white/5 rounded-b-2xl">

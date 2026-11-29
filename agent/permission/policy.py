@@ -118,7 +118,7 @@ _ACTION_TOOLS: Dict[str, Tuple[str, frozenset]] = {
     # Clicking, typing, pressing keys and running scripts act on the page;
     # navigating and reading it does not.
     "browser": ("action", frozenset({"click", "fill", "select", "press", "evaluate"})),
-    "scheduler": ("action", frozenset({"create", "delete", "enable", "disable"})),
+    "scheduler": ("action", frozenset({"create", "delete", "enable", "disable", "set_feed_filters"})),
     "env_config": ("action", frozenset({"set", "delete"})),
 }
 

@@ -291,7 +291,7 @@ function renderMarkdown(text) {
         // See addCodeBlockHeadersToElement()
         return html;
     }
-    catch (e) { return text.replace(/\n/g, '<br>'); }
+    catch (e) { return escapeHtml(text).replace(/\n/g, '<br>'); }
 }
 
 function _addCodeBlockHeaders(container) {

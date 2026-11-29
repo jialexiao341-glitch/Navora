@@ -290,6 +290,7 @@ available_setting = {
     "external_api_token": "",  # API key for the /v1 chat API; kept while the API is off
     "web_session_expire_days": 30,  # Auth session expiry in days
     "web_file_serve_root": "~",  # Root dir the /api/file endpoint may serve; "/" allows the whole filesystem
+    "scheduler_trusted_feed_domains": [],  # Public feed domains whose DNS is managed by a trusted proxy
     # Guest share: public chat pages (/share/<token>) backed by guest profiles in
     # <workspace>/guests/. Off by default, and refused while web_password is
     # empty, because the console on the same port would be open to visitors.

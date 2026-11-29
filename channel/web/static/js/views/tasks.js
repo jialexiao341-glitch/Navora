@@ -64,6 +64,16 @@ function refreshTasksView() {
     }, 500);
 }
 
+function isScheduledWatch(type) {
+    return type === 'github_release' || type === 'feed_watch';
+}
+
+function refreshScheduledWatches() {
+    if (currentView !== 'tasks' || tasksActiveTab !== 'tasks') return;
+    tasksLoaded = false;
+    loadTasksView();
+}
+
 // ---- Execution records (history) -----------------------------------------
 
 // Format a Unix-seconds timestamp for display; '--' when absent/invalid.
@@ -363,14 +373,15 @@ function setRunDetailView(view) {
 })();
 
 function runTaskNow(task, button) {
+    const actionLabel = t(isScheduledWatch(task.action?.type) ? 'task_watch_check_now' : 'task_run_now');
     showConfirmDialog({
         title: t('task_run_confirm_title'),
         message: `${task.name || task.id}: ${t('task_run_confirm_msg')}`,
-        okText: t('task_run_now'),
+        okText: actionLabel,
         onConfirm: () => {
             const originalHtml = button.innerHTML;
             button.disabled = true;
-            button.innerHTML = `<i class="fas fa-spinner fa-spin mr-1"></i>${t('task_run_now')}`;
+            button.innerHTML = `<i class="fas fa-spinner fa-spin mr-1"></i>${actionLabel}`;
             fetch('/api/scheduler/run', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
@@ -453,7 +464,15 @@ function loadTasksView() {
                 if (!isNaN(d.getTime())) nextRun = d.toLocaleString();
             }
             const action = task.action || {};
-            const taskContent = action.content || action.task_description || '';
+            const isReleaseWatch = action.type === 'github_release';
+            const isWatch = isScheduledWatch(action.type);
+            const taskContent = isWatch
+                ? `${t('task_action_' + action.type)} · ${action.repository || action.feed_url || ''}`
+                : action.content || action.task_description || '';
+            const filterText = action.type === 'feed_watch' ? [
+                action.include_keywords?.length ? `${t('task_feed_include')} · ${action.include_keywords.join(', ')}` : '',
+                action.exclude_keywords?.length ? `${t('task_feed_exclude')} · ${action.exclude_keywords.join(', ')}` : '',
+            ].filter(Boolean).join(' / ') : '';
             const toggleId = 'toggle-' + task.id;
             // Owner chip: only when several Agents exist (otherwise every task
             // carries the same face and it's just noise). Empty on a solo install.
@@ -472,17 +491,41 @@ function loadTasksView() {
                     ${typeLabel}
                 </div>
                 <p class="text-xs text-slate-500 dark:text-slate-400 mb-2 line-clamp-2">${escapeHtml(taskContent)}</p>
+                ${isWatch ? '<p class="task-watch-state text-xs text-slate-500 dark:text-slate-400 mb-2"></p>' : ''}
+                ${filterText ? `<p class="text-xs text-slate-500 dark:text-slate-400 mb-2 break-words">${escapeHtml(filterText)}</p>` : ''}
                 <div class="flex items-center gap-4 text-xs text-slate-400 dark:text-slate-500">
                     <span><i class="fas fa-clock mr-1"></i>${currentLang === 'zh' ? '下次执行' : 'Next run'}: ${nextRun}</span>
                     <div class="flex-1"></div>
                     <button type="button" class="task-run-now px-2 py-1 rounded-md text-primary-500 hover:bg-primary-50 dark:hover:bg-primary-500/10 transition-colors">
-                        <i class="fas fa-play mr-1"></i>${t('task_run_now')}
+                        <i class="fas fa-play mr-1"></i>${t(isWatch ? 'task_watch_check_now' : 'task_run_now')}
                     </button>
                     <label class="relative inline-flex items-center cursor-pointer" for="${toggleId}">
                         <input type="checkbox" id="${toggleId}" class="sr-only peer" ${isEnabled ? 'checked' : ''}>
                         <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-500 dark:bg-slate-600 dark:peer-checked:bg-primary-500"></div>
                     </label>
                 </div>`;
+            if (isWatch) {
+                const state = task.watch_state;
+                const item = isReleaseWatch ? state?.release : state?.latest_entry;
+                const status = card.querySelector('.task-watch-state');
+                const latest = t(isReleaseWatch ? 'task_watch_latest' : 'task_watch_latest_entry');
+                status.textContent = state ? `${latest} · ` : t('task_watch_pending');
+                const itemText = item && (item.tag || item.title || item.url);
+                if (itemText && /^https?:\/\//i.test(item.url)) {
+                    const link = document.createElement('a');
+                    link.href = item.url;
+                    link.target = '_blank';
+                    link.rel = 'noopener noreferrer';
+                    link.className = 'text-primary-500 hover:underline';
+                    link.textContent = itemText;
+                    status.appendChild(link);
+                } else if (state) {
+                    status.append(itemText || t(isReleaseWatch ? 'task_watch_no_release' : 'task_watch_no_entry'));
+                }
+                if (state && state.checked_at) {
+                    status.append(` · ${t('task_watch_checked_at')} ${new Date(state.checked_at).toLocaleString()}`);
+                }
+            }
             const runButton = card.querySelector('.task-run-now');
             runButton.addEventListener('click', function(e) {
                 e.stopPropagation();
@@ -512,7 +555,7 @@ function loadTasksView() {
             });
             // Card click event (excluding toggle switch clicks)
             card.addEventListener('click', function(e) {
-                if (!e.target.closest('label') && !e.target.closest('input[type="checkbox"]')) {
+                if (!e.target.closest('a, label, input[type="checkbox"]')) {
                     openTaskEditModal(task);
                 }
             });

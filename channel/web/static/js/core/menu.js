@@ -11,6 +11,7 @@
 // The pages of this console that a menu can lead to.
 const MENU_BUILTINS = {
     chat:      { icon: 'fa-message',          label: 'menu_chat' },
+    inbox:     { icon: 'fa-inbox',            label: 'menu_inbox' },
     artifacts: { icon: 'fa-layer-group',      label: 'menu_artifacts' },
     agents:    { icon: 'fa-people-group',     label: 'menu_agents' },
     config:    { icon: 'fa-sliders',          label: 'menu_config' },
@@ -24,7 +25,7 @@ const MENU_BUILTINS = {
 
 // The built-in menu, as sidebar.html draws it before any script runs.
 const MENU_DEFAULT = [
-    { id: 'chat',    views: ['chat', 'artifacts'] },
+    { id: 'chat',    views: ['chat', 'inbox', 'artifacts'] },
     { id: 'manage',  views: ['agents', 'config', 'skills', 'memory', 'knowledge', 'channels', 'tasks'] },
     { id: 'monitor', views: ['logs'] },
 ];
@@ -127,7 +128,8 @@ function _menuItemHTML(item) {
         : `<span class="sidebar-label">${escapeHtml(menuItemLabel(item))}</span>`;
     const external = item.type === 'url' && item.open === 'tab'
         ? '<i class="fas fa-arrow-up-right-from-square sidebar-ext"></i>' : '';
-    return `<a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]"
+    const href = builtin && item.view === 'inbox' ? ' href="/inbox"' : '';
+    return `<a class="sidebar-item flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-all duration-150 hover:bg-white/5 hover:text-neutral-200 text-[14px]"${href}
                data-view="${builtin ? escapeHtml(item.view) : 'custom'}"${builtin ? '' : ` data-menu-id="${escapeHtml(item.id)}"`}>
             <i class="fas ${escapeHtml(menuItemIcon(item))} item-icon text-xs w-5 text-center"></i>${label}${external}
         </a>`;

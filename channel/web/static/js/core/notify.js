@@ -61,12 +61,14 @@ function sessionTitleOf(sid) {
     return el ? el.textContent.trim() : '';
 }
 
-function popNotification(title, body, sid, agentId) {
+function popNotification(title, body, sid, agentId, force = false) {
     if (window.electronAPI && typeof window.electronAPI.notify === 'function') {
         window.electronAPI.notify({
             title: title,
             body: body || title,
             sessionId: sid || undefined,
+            agentId: agentId || undefined,
+            force,
         }).catch(function() {});
         return;
     }
@@ -262,6 +264,10 @@ function forceScheduledNotification(title, body, sid, agentId) {
     if (document.hidden) {
         unreadCount += 1;
         document.title = `(${unreadCount}) ${baseDocTitle}`;
+    }
+    if (typeof window.electronAPI?.notify === 'function') {
+        popNotification(title, body, sid, agentId, true);
+        return;
     }
     if (typeof Notification === 'undefined') return;
     if (Notification.permission === 'default') {

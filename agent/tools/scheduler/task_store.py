@@ -178,7 +178,7 @@ class TaskStore:
             self.save_tasks(tasks)
         return True
     
-    def update_task(self, task_id: str, updates: dict) -> bool:
+    def update_task(self, task_id: str, updates: dict, *, feed_filters=None) -> bool:
         """
         Update an existing task
         
@@ -190,17 +190,32 @@ class TaskStore:
             True if successful
         """
         with self.lock:
-            tasks = self.load_tasks()
+            tasks = self.load_tasks(strict=True) if feed_filters is not None else self.load_tasks()
 
             if task_id not in tasks:
                 raise ValueError(f"Task '{task_id}' not found")
 
-            tasks[task_id].update(updates)
-            tasks[task_id]["updated_at"] = datetime.now().isoformat()
+            task = tasks[task_id]
+            if feed_filters is not None:
+                action = task.get("action") or {}
+                if action.get("type") != "feed_watch":
+                    raise ValueError("Keyword filters are only available for RSS or Atom watches.")
+                task["action"] = {**action, **feed_filters}
+            task.update(updates)
+            task["updated_at"] = datetime.now().isoformat()
 
             self.save_tasks(tasks)
         return True
     
+    def save_watch_state(self, task_id: str, expected_action: dict, state: dict) -> None:
+        """Persist an observation without replacing concurrent schedule edits."""
+        with self.lock:
+            tasks = self.load_tasks(strict=True)
+            current = tasks.get(task_id)
+            if current is not None and current.get("action") == expected_action:
+                current["watch_state"] = state
+                self.save_tasks(tasks)
+
     def finish_scheduled_run(self, task_id: str, expected: dict,
                              updates: Optional[dict], *, last_run_at: str) -> bool:
         """Advance/remove only the scheduling state the completed run observed.

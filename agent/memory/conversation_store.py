@@ -1397,9 +1397,13 @@ class ConversationStore:
             "extras": extras,
         }
 
-    _RUN_COLUMNS = (
+    _RUN_METADATA_COLUMNS = (
         "run_id, agent_id, user_id, session_id, parent_run_id, "
-        "task_id, task_source, status, started_at, ended_at, error, extras"
+        "task_id, task_source, status, started_at, ended_at, error"
+    )
+    _RUN_COLUMNS = _RUN_METADATA_COLUMNS + ", extras"
+    _RUN_LIST_COLUMNS = _RUN_METADATA_COLUMNS + (
+        ", CASE WHEN json_valid(extras) THEN json_remove(extras, '$.delivered_output') ELSE extras END"
     )
 
     def create_run(
@@ -1599,13 +1603,16 @@ class ConversationStore:
         since: Optional[int] = None,
         limit: int = 100,
         offset: int = 0,
+        finished_since: Optional[int] = None,
+        delivered_only: bool = False,
+        inbox_unread_only: bool = False,
     ) -> List[Dict[str, Any]]:
         """List runs, newest first, filtered by any combination of the given
         dimensions. ``parent_run_id=''`` selects top-level runs only.
 
-        ``since`` keeps only runs that *started strictly after* the given epoch
-        seconds; it powers the client's cross-session scheduler poll, which asks
-        "any new executions since I last checked?" without re-fetching history.
+        ``since`` filters by start time. ``finished_since`` filters by completion
+        time and sorts by that column for notification polling. Both bounds
+        are exclusive epoch seconds.
 
         ``offset`` skips the first N rows for paging the history list ("load
         more"). Combined with the stable ``started_at DESC, run_id DESC`` order
@@ -1642,6 +1649,17 @@ class ConversationStore:
         if since is not None:
             clauses.append("started_at > ?")
             params.append(since)
+        order_column = "started_at"
+        if finished_since is not None:
+            clauses.append("ended_at > ?")
+            params.append(finished_since)
+            order_column = "ended_at"
+        if delivered_only:
+            clauses.append("status = 'done'")
+            clauses.append("CASE WHEN json_valid(extras) THEN trim(json_extract(extras, '$.output_preview')) <> '' ELSE 0 END")
+            order_column = "ended_at"
+        if inbox_unread_only:
+            clauses.append("CASE WHEN json_valid(extras) THEN json_extract(extras, '$.inbox_read') IS NOT 1 ELSE 0 END")
         where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
         params.append(max(1, limit))
         params.append(max(0, offset))
@@ -1649,8 +1667,8 @@ class ConversationStore:
             conn = self._connect()
             try:
                 rows = conn.execute(
-                    f"SELECT {self._RUN_COLUMNS} FROM runs {where} "
-                    "ORDER BY started_at DESC, run_id DESC LIMIT ? OFFSET ?",
+                    f"SELECT {self._RUN_LIST_COLUMNS} FROM runs {where} "
+                    f"ORDER BY {order_column} DESC, run_id DESC LIMIT ? OFFSET ?",
                     tuple(params),
                 ).fetchall()
             finally:
@@ -1685,15 +1703,9 @@ class ConversationStore:
     def get_run_detail(self, run_id: str) -> Optional[Dict[str, Any]]:
         """A run plus the full text it delivered, for a history detail view.
 
-        The runs row only keeps a short ``output_preview`` (a list-view index).
-        The complete delivered message lives in the *receiver's session*, which
-        the scheduler threads the push into (``_remember_delivered_output``), so
-        this joins back to that session to recover the full body.
-
-        Correlation uses the scheduler run id persisted on the delivered pair,
-        scoped to its Agent and receiver session. If that pair was pruned or
-        predates run-id association, leave ``full_output`` unset so the caller
-        uses this run's durable preview instead of another task's message.
+        New scheduler runs retain the original alongside the list preview.
+        Older runs can still recover it from an exact run-id match in the
+        receiver's session. If that message was pruned, return only the preview.
         """
         run = self.get_run(run_id)
         if run is None:
@@ -1707,7 +1719,9 @@ class ConversationStore:
         detail["instance_id"] = extras.get("instance_id", "")
         detail["trigger"] = extras.get("trigger", "")
         detail["output_preview"] = extras.get("output_preview", "")
-        detail["full_output"] = None
+        detail["full_output"] = extras.get("delivered_output")
+        if detail["full_output"] is not None:
+            return detail
 
         session_id = run.get("session_id") or ""
         if not session_id:

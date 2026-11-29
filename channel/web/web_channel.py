@@ -62,6 +62,7 @@ from channel.web.api.pages import (  # noqa: F401
 )
 from channel.web.api.scheduler import (  # noqa: F401
     SchedulerCreateHandler, SchedulerDeleteHandler, SchedulerHandler,
+    SchedulerInboxHandler, SchedulerInboxReadHandler,
     SchedulerInstancesHandler, SchedulerRecipientsHandler,
     SchedulerRunDeleteHandler, SchedulerRunDetailHandler, SchedulerRunHandler,
     SchedulerRunsHandler, SchedulerToggleHandler, SchedulerUpdateHandler,
@@ -174,6 +175,8 @@ URLS = (
     '/api/knowledge/action', 'KnowledgeActionHandler',
     '/api/knowledge/import', 'KnowledgeImportHandler',
     '/api/scheduler', 'SchedulerHandler',
+    '/api/scheduler/inbox', 'SchedulerInboxHandler',
+    '/api/scheduler/inbox/read', 'SchedulerInboxReadHandler',
     '/api/scheduler/runs/detail', 'SchedulerRunDetailHandler',
     '/api/scheduler/runs/delete', 'SchedulerRunDeleteHandler',
     '/api/scheduler/runs', 'SchedulerRunsHandler',
@@ -213,7 +216,7 @@ URLS = (
     # can ever shadow an API route above -- which is also why the
     # settings view is /settings and not /config, a path the config
     # API already owns.
-    '/(?:agents|artifacts|settings|skills|memory|knowledge|channels|scheduler|logs)'
+    '/(?:agents|artifacts|settings|skills|memory|knowledge|channels|scheduler|inbox|logs)'
     '(?:/[a-z]+)?/?', 'ChatHandler',
     # A page the user put in the menu: /m/<item id>.
     '/m/[A-Za-z0-9_-]{1,40}/?', 'ChatHandler',

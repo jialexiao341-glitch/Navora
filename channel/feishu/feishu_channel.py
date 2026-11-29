@@ -953,7 +953,7 @@ class FeiShuChanel(ChatChannel):
         if not access_token:
             # 拿不到 token 就不要再发一个注定 401 的请求了。
             logger.error("[FeiShu] no access token available, skip sending reply")
-            return
+            return False
         headers = {
             "Authorization": "Bearer " + access_token,
             "Content-Type": "application/json",

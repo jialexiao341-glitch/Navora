@@ -323,3 +323,70 @@ def test_the_two_supported_switches_still_work(tmp_path):
 
         assert result["status"] == "success", (target, result)
         assert store.get_task("task-1")["action"]["type"] == target
+
+
+def test_web_feed_filters_can_be_updated_and_cleared_without_resetting_state(tmp_path):
+    store = _store_task(tmp_path, {
+        "type": "feed_watch", "feed_url": "https://example.org/feed",
+        "channel_type": "web", "receiver": "user-1",
+        "include_keywords": ["Lunar"],
+    })
+    original = store.get_task("task-1")
+    baseline = {"seen_entry_ids": ["example"]}
+    store.save_watch_state("task-1", original["action"], baseline)
+    result = _post_update(store, {
+        "task_id": "task-1", "include_keywords": [], "exclude_keywords": [" APOD "],
+    })
+    assert result["status"] == "success"
+    task = result["task"]
+    assert task["action"]["include_keywords"] == []
+    assert task["action"]["exclude_keywords"] == ["APOD"]
+    assert task["action"]["feed_url"] == original["action"]["feed_url"]
+    assert task["watch_state"] == baseline
+    assert task["next_run_at"] == original["next_run_at"]
+
+
+def test_inbox_lists_only_delivered_alerts_and_persists_read_state(tmp_path):
+    from agent.memory.conversation_store import ConversationStore
+
+    ledger = ConversationStore(tmp_path / "inbox.db")
+    for run_id, source, status, output in (
+        ("delivered", "scheduler", "done", "New article"),
+        ("baseline", "scheduler", "done", ""),
+        ("failed", "scheduler", "error", "Incomplete"),
+        ("chat", "chat", "done", "Conversation"),
+    ):
+        assert ledger.create_run(run_id, task_source=source)
+        ledger.finish_run(run_id, status=status, extras={"output_preview": output})
+    with patch.object(scheduler_api, "_require_auth") as auth, \
+         patch.object(scheduler_api.web, "header"), \
+         patch.object(scheduler_api.web, "input", return_value=types.SimpleNamespace(offset="0", unread="1")), \
+         patch.object(scheduler_api.web, "data", return_value=b'{"run_id":"delivered"}'), \
+         patch("agent.memory.get_conversation_store", return_value=ledger):
+        inbox = json.loads(scheduler_api.SchedulerInboxHandler().GET())
+        assert [item["run_id"] for item in inbox["items"]] == ["delivered"]
+        assert json.loads(scheduler_api.SchedulerInboxReadHandler().POST())["status"] == "success"
+        assert json.loads(scheduler_api.SchedulerInboxHandler().GET())["items"] == []
+        assert auth.call_count == 3
+    reopened = ConversationStore(tmp_path / "inbox.db")
+    assert reopened.get_run("delivered")["extras"]["inbox_read"] is True
+    assert reopened.get_run("delivered")["extras"]["output_preview"] == "New article"
+
+
+def test_web_task_can_select_and_clear_only_a_trusted_feishu_private_chat(tmp_path):
+    store = _store_task(tmp_path, {
+        "type": "send_message", "content": "Reminder",
+        "channel_type": "web", "receiver": "session",
+    })
+    mirror = {"instance_id": "work-bot", "receiver": "trusted-user"}
+    payload = {"task_id": "task-1", "feishu_mirror": mirror}
+    with patch("agent.tools.scheduler.integration.get_feishu_private_recipient", return_value=None):
+        assert _post_update(store, payload)["status"] == "error"
+    with patch(
+        "agent.tools.scheduler.integration.get_feishu_private_recipient", return_value=mirror,
+    ) as resolve:
+        assert _post_update(store, payload)["status"] == "success"
+        resolve.assert_called_once_with("work-bot", "trusted-user")
+    assert store.get_task("task-1")["feishu_mirror"] == mirror
+    assert _post_update(store, {**payload, "feishu_mirror": None})["status"] == "success"
+    assert store.get_task("task-1")["feishu_mirror"] is None

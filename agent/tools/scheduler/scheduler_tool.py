@@ -7,6 +7,12 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from croniter import croniter
+from agent.tools.scheduler.feed_watch import normalize_feed_filters, normalize_feed_url
+from agent.tools.scheduler.github_release import (
+    DEFAULT_CHECK_SECONDS,
+    MIN_CHECK_SECONDS,
+    normalize_repository,
+)
 from agent.tools.scheduler.time_utils import (
     display_local,
     format_scheduled_time,
@@ -35,9 +41,16 @@ class SchedulerTool(BaseTool):
     name: str = "scheduler"
     description: str = (
         "创建、查询和管理定时任务（提醒、周期性任务等）。\n\n"
-        "⚠️ 重要：仅当需要「定时/提醒/每天/每周/X分钟后/X点」等延迟或周期执行时才使用此工具。"
+        "⚠️ 重要：仅当需要定时提醒、周期执行或持续跟进 GitHub、RSS / Atom 更新时使用此工具。"
         "使用方法：\n"
         "- 创建：action='create', name='任务名', message/ai_task='内容', schedule_type='once/interval/cron', schedule_value='...'\n"
+        "- GitHub 发版跟进：用户要求有新版本才通知时，使用 action='create', github_repo='owner/repo'；"
+        "默认每小时检查，可用 interval + schedule_value 指定至少 60 秒的间隔。不要使用 ai_task 代替。\n"
+        "- RSS / Atom 跟进：用户希望跟进公开订阅源时，使用 action='create', feed_url='订阅源URL'。"
+        "默认每小时检查，只有新条目才提醒。不要使用 ai_task 或编写脚本代替。\n"
+        "- RSS / Atom 关键词：创建时可传 include_keywords 和 exclude_keywords。"
+        "修改已有跟进用 action='set_feed_filters', task_id='任务ID' 和要改的关键词列表。"
+        "优先查询并更新已有的内置跟进，不要编写脚本或另建任务来修改规则。\n"
         "- 查询：action='list' / action='get', task_id='任务ID'\n"
         "- 管理：action='delete/enable/disable', task_id='任务ID'\n\n"
         "调度类型：\n"
@@ -53,7 +66,7 @@ class SchedulerTool(BaseTool):
         "properties": {
             "action": {
                 "type": "string",
-                "enum": ["create", "list", "list_recipients", "get", "delete", "enable", "disable"],
+                "enum": ["create", "list", "list_recipients", "get", "delete", "enable", "disable", "set_feed_filters"],
                 "description": "操作类型: create(创建), list(列表), get(查询), delete(删除), enable(启用), disable(禁用)"
             },
             "task_id": {
@@ -74,6 +87,24 @@ class SchedulerTool(BaseTool):
                     "任务描述 (与message二选一)，描述到点时需要 Agent 执行的任务，例如执行什么操作、交付什么内容，"
                     "无需重复声明调度时间（由 schedule 决定）。"
                 )
+            },
+            "github_repo": {
+                "type": "string",
+                "description": "Public GitHub repository to watch for stable releases (owner/repo or GitHub URL). Use by itself instead of message or ai_task.",
+            },
+            "feed_url": {
+                "type": "string",
+                "description": "Public RSS or Atom feed URL. Use instead of github_repo, message, or ai_task.",
+            },
+            "include_keywords": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "RSS / Atom. Match any keyword in the title or summary. An empty list allows all topics.",
+            },
+            "exclude_keywords": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "RSS / Atom. Skip any item matching a keyword in the title, summary, or link. An empty list clears exclusions.",
             },
             "schedule_type": {
                 "type": "string",
@@ -152,11 +183,15 @@ class SchedulerTool(BaseTool):
                 result = self._enable_task(**kwargs)
             elif action == "disable":
                 result = self._disable_task(**kwargs)
+            elif action == "set_feed_filters":
+                result = self._set_feed_filters(**kwargs)
             else:
                 return ToolResult.fail(f"未知操作: {action}")
             if isinstance(result, _SchedulerError):
                 return ToolResult.fail(str(result))
-            return ToolResult.success(result)
+            is_watch = any(kwargs.get(key) is not None for key in ("github_repo", "feed_url"))
+            display = result if (action == "create" and is_watch) or action == "set_feed_filters" else None
+            return ToolResult.success(result, display=display)
         except Exception as e:
             logger.error(f"[SchedulerTool] Error: {e}")
             return ToolResult.fail(f"操作失败: {str(e)}")
@@ -169,16 +204,35 @@ class SchedulerTool(BaseTool):
         schedule_type = kwargs.get("schedule_type")
         schedule_value = kwargs.get("schedule_value")
         timezone_name = kwargs.get("timezone")
+        github_repo = kwargs.get("github_repo")
+        feed_url = kwargs.get("feed_url")
+        repository = None
+        try:
+            filters = normalize_feed_filters(kwargs)
+            if github_repo is not None:
+                repository = normalize_repository(github_repo)
+            if feed_url is not None:
+                feed_url = normalize_feed_url(feed_url)
+        except ValueError as exc:
+            return _SchedulerError(str(exc))
+        if filters and not feed_url:
+            return _SchedulerError("关键词规则仅适用于 RSS / Atom 订阅。")
+
+        if sum(map(bool, (message, ai_task, repository, feed_url))) > 1:
+            return _SchedulerError("错误: message、ai_task、github_repo 和 feed_url 只能提供其中一个")
+        source = repository or feed_url
+        if source:
+            label = "GitHub" if repository else "RSS / Atom"
+            name = name or f"{label} · {source}"
+            schedule_type = schedule_type or "interval"
+            schedule_value = str(DEFAULT_CHECK_SECONDS) if schedule_value is None else schedule_value
         
         # Validate required fields
         if not name:
             return _SchedulerError("错误: 缺少任务名称 (name)")
         
-        # Check that exactly one of message/ai_task is provided
-        if not message and not ai_task:
-            return _SchedulerError("错误: 必须提供 message（固定消息）或 ai_task（AI任务）之一")
-        if message and ai_task:
-            return _SchedulerError("错误: message 和 ai_task 只能提供其中一个")
+        if not message and not ai_task and not source:
+            return _SchedulerError("错误: 必须提供 message、ai_task、github_repo 或 feed_url 之一")
         
         if not schedule_type:
             return _SchedulerError("错误: 缺少调度类型 (schedule_type)")
@@ -189,6 +243,8 @@ class SchedulerTool(BaseTool):
         schedule = self._parse_schedule(schedule_type, schedule_value, timezone_name)
         if not schedule:
             return _SchedulerError(f"错误: 无效的调度配置 - type: {schedule_type}, value: {schedule_value}")
+        if source and (schedule.get("type") != "interval" or schedule["seconds"] < MIN_CHECK_SECONDS):
+            return _SchedulerError(f"持续跟进需要至少 {MIN_CHECK_SECONDS} 秒的固定间隔")
         
         # Get context info for receiver
         if not self.current_context:
@@ -232,35 +288,29 @@ class SchedulerTool(BaseTool):
             target.get("instance_id") if target else context.get("instance_id")
         ) or channel_type
 
-        # Build action based on message or ai_task
-        if message:
-            action = {
-                "type": "send_message",
-                "content": message,
-                "receiver": receiver,
-                "receiver_name": receiver_name,
-                "is_group": is_group,
-                "channel_type": channel_type,
-                "instance_id": instance_id,
-                "notify_session_id": notify_session_id,
-            }
-        else:  # ai_task
-            action = {
-                "type": "agent_task",
-                "task_description": ai_task,
-                "receiver": receiver,
-                "receiver_name": receiver_name,
-                "is_group": is_group,
-                "channel_type": channel_type,
-                "instance_id": instance_id,
-                "notify_session_id": notify_session_id,
-                # Each run gets its own session with no permission override, so
-                # record the conversation the task came from and the mode it had:
-                # a run must never be allowed more than that conversation.
-                "origin_session_id": context.get("session_id") or "",
-                "origin_agent_id": context.get("agent_id") or "",
-                "permission_mode": self._creator_permission_mode(context),
-            }
+        action = {
+            "receiver": receiver,
+            "receiver_name": receiver_name,
+            "is_group": is_group,
+            "channel_type": channel_type,
+            "instance_id": instance_id,
+            "notify_session_id": notify_session_id,
+        }
+        if repository:
+            action.update(type="github_release", repository=repository)
+        elif feed_url:
+            action.update(type="feed_watch", feed_url=feed_url, **filters)
+        elif message:
+            action.update(type="send_message", content=message)
+        else:
+            # Runs get their own sessions. Keep the origin's permission ceiling.
+            action.update(
+                type="agent_task",
+                task_description=ai_task,
+                origin_session_id=context.get("session_id") or "",
+                origin_agent_id=context.get("agent_id") or "",
+                permission_mode=self._creator_permission_mode(context),
+            )
             # silent only applies to ai_task; fixed messages always deliver
             if kwargs.get("silent", False):
                 action["silent"] = True
@@ -287,7 +337,11 @@ class SchedulerTool(BaseTool):
         }
         
         # Calculate initial next_run_at
-        next_run = self._calculate_next_run(task_data)
+        next_run = (
+            scheduled_reference_time(task_data, datetime.now())
+            if source
+            else self._calculate_next_run(task_data)
+        )
         if next_run:
             # A one-time task whose run time has already passed would be
             # stored all the same, then deleted on the service's first
@@ -315,6 +369,18 @@ class SchedulerTool(BaseTool):
         # Format response
         schedule_desc = self._format_schedule_description(schedule)
         receiver_desc = task_data["action"]["receiver_name"] or task_data["action"]["receiver"]
+
+        if source:
+            rules = self._format_feed_filters(filters) + "\n" if filters else ""
+            return (
+                f"**已跟进 {label}**\n\n"
+                f"- 来源：{source}\n"
+                f"- 检查频率：{schedule_desc}\n"
+                f"{rules}"
+                f"- 下次检查：{next_run.astimezone():%Y-%m-%d %H:%M:%S} 起等待调度\n"
+                f"- 任务 ID：`{task_id}`\n\n"
+                "首次成功检查只建立基线。在「定时任务」中可以查看检查结果、立即检查或暂停。"
+            )
         
         if message:
             content_desc = f"💬 固定消息: {message}"
@@ -393,6 +459,18 @@ class SchedulerTool(BaseTool):
         next_run_str = display_local(next_run, zone).strftime('%Y-%m-%d %H:%M:%S') if next_run else "未知"
         last_run = task.get("last_run_at")
         last_run_str = display_local(last_run, zone).strftime('%Y-%m-%d %H:%M:%S') if last_run else "从未执行"
+        content = action.get("content") or action.get("task_description") or ""
+        if action.get("type") == "github_release":
+            state = task.get("watch_state")
+            release = (state or {}).get("release")
+            version = release["tag"] if release else ("暂无正式版本" if state else "尚未检查")
+            content = f"GitHub 版本跟进 · {action['repository']} · {version}"
+        elif action.get("type") == "feed_watch":
+            state = task.get("watch_state")
+            entry = (state or {}).get("latest_entry")
+            latest = (entry["title"] or entry["url"]) if entry else ("暂无条目" if state else "尚未检查")
+            content = f"RSS / Atom 跟进 · {action['feed_url']} · {latest}"
+            content += "\n" + self._format_feed_filters(action)
         
         return (
             f"📋 任务详情\n\n"
@@ -401,12 +479,29 @@ class SchedulerTool(BaseTool):
             f"状态: {status}\n"
             f"调度: {schedule_desc}\n"
             f"接收者: {action.get('receiver_name', action.get('receiver'))}\n"
-            f"消息: {action.get('content')}\n"
+            f"内容: {content}\n"
             f"下次执行: {next_run_str}\n"
             f"上次执行: {last_run_str}\n"
             f"创建时间: {display_local(task['created_at']).strftime('%Y-%m-%d %H:%M:%S')}"
         )
     
+    @staticmethod
+    def _format_feed_filters(action):
+        included = "、".join(action.get("include_keywords", [])) or "全部主题"
+        excluded = "、".join(action.get("exclude_keywords", [])) or "无"
+        return f"- 包含词：{included}\n- 排除词：{excluded}"
+
+    def _set_feed_filters(self, **kwargs) -> str:
+        task_id = kwargs.get("task_id")
+        if not task_id:
+            return _SchedulerError("错误: 缺少任务ID (task_id)")
+        filters = normalize_feed_filters(kwargs)
+        if not filters:
+            return _SchedulerError("请提供至少一组关键词。使用空列表清除对应规则。")
+        self.task_store.update_task(task_id, {}, feed_filters=filters)
+        action = self.task_store.get_task(task_id)["action"]
+        return f"**已更新 RSS / Atom 过滤规则**\n\n{self._format_feed_filters(action)}"
+
     def _delete_task(self, **kwargs) -> str:
         """Delete a task"""
         task_id = kwargs.get("task_id")
