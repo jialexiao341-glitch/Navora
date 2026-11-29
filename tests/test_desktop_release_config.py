@@ -1,12 +1,39 @@
 import json
 import re
+import runpy
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 
 
 class TestDesktopReleaseConfig(unittest.TestCase):
+    def test_macos_release_feed_contains_both_updater_architectures(self):
+        script = ROOT / ".github" / "scripts" / "merge-mac-updates.py"
+        merge = runpy.run_path(str(script))["merge_manifests"]
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            manifests = []
+            updater_zip_names = []
+            for arch in ("x64", "arm64"):
+                name = f"Navora-2.4.0-{arch}.zip"
+                updater_zip_names.append(name)
+                (root / name).touch()
+                manifest = root / f"{arch}.yml"
+                manifest.write_text(yaml.safe_dump({
+                    "version": "2.4.0", "path": name, "files": [{"url": name}],
+                }), encoding="utf-8")
+                manifests.append(manifest)
+            merged = merge(manifests, root, "2.4.0")
+            self.assertEqual([entry["url"] for entry in merged["files"]], updater_zip_names)
+            self.assertEqual(merged["path"], updater_zip_names[0])
+            (root / updater_zip_names[1]).unlink()
+            with self.assertRaisesRegex(ValueError, "arm64.zip"):
+                merge(manifests, root, "2.4.0")
+
     def test_desktop_identity_and_publish_target(self):
         pkg = json.loads((ROOT / "desktop" / "package.json").read_text(encoding="utf-8"))
         cli_ver = (ROOT / "cli" / "VERSION").read_text(encoding="utf-8").strip()
