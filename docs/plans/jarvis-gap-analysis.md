@@ -345,18 +345,6 @@ flowchart TD
   - 路由契约检查（`tests/test_web_console_routing.py` + `check-router.mjs`）：`12/12 + all scenarios pass`
   - Web 前端 Node 测试（`node --test tests/web_*.test.cjs`）：`86/86 pass`
 
-### 8.3 P0（Sprint 3）细分任务清单（已完成，2026-12-25 验收通过）
-
-- [x] **S3-1 双时态实体关系图谱存储**：新建 [`agent/memory/graph_store.py`](../../agent/memory/graph_store.py)，在 `assistant.db` 落地 `mem_entities`（6 大分类 + 别名消歧）、`mem_relations`（`valid_at`/`invalid_at` 双时态边失效 + 原文/URL 溯源）与 `dream_runs`
-- [x] **S3-2 全源定时 Dreaming 管线**：新建 [`agent/memory/dream_pipeline.py`](../../agent/memory/dream_pipeline.py)，每 2 小时自动消费 `raw_events`（pending）与每日记忆文件，自动抽取人物/项目/话题/日程/生活节点与关系、补漏提取待办并产出整理摘要卡
-- [x] **S3-3 GitHub Commits 增量同步增强**：在 [`agent/connectors/github_connector.py`](../../agent/connectors/github_connector.py) 补齐最近 Commits 同步，个人仓库无 Open Issue 时同样可沉淀开发动态
-- [x] **S3-4 Memory Graph Web API 与前端「记忆图谱」视图**：新增 [`channel/web/api/memory_graph.py`](../../channel/web/api/memory_graph.py)（`/api/memory/graph`、`/api/memory/dream/run`、`/api/memory/entity`、`/api/memory/graph/query`），并在 [`memory.html`](../../channel/web/templates/views/memory.html) / [`memory.js`](../../channel/web/static/js/views/memory.js) 新增 `/memory/graph` 视图（Dreaming 摘要卡 + 6 分类筛选 + 交互式关系图谱 + 双时态关系溯源）
-- [x] **S3-5 自动化测试与验收**：
-  - Python 单元测试（[`tests/test_memory_graph.py`](../../tests/test_memory_graph.py) + Sprint 1/2 回归）：`12/12 OK`
-  - 路由契约检查（`tests/test_web_console_routing.py` + `check-router.mjs`）：`12/12 + all scenarios pass`
-  - Web 前端 Node 测试（`node --test tests/web_*.test.cjs`）：`86/86 pass`
-  - Electron 主进程 TypeScript 类型检查（`tsc -p tsconfig.main.json --noEmit`）：`0 errors`
-
 ### 8.2 P0（Sprint 2）细分任务清单（已完成，2026-12-25 验收通过）
 
 - [x] **S2-1 Connectors 存储与基础框架**：新建 `agent/connectors/`（[`base.py`](../../agent/connectors/base.py)、[`store.py`](../../agent/connectors/store.py)、[`noise_filter.py`](../../agent/connectors/noise_filter.py)、[`runner.py`](../../agent/connectors/runner.py)），在 `assistant.db` 落地 `connector_configs` 与 `raw_events`（`(source, source_id)` 唯一去重索引 + 密钥脱敏）
@@ -401,6 +389,14 @@ flowchart TD
   - Python 单元测试（[`tests/test_audio_ideas.py`](../../tests/test_audio_ideas.py) + Sprint 1–4 全量回归）：`19/19 OK`
   - 路由契约检查（`tests/test_web_console_routing.py` + `check-router.mjs`）：`12/12 + all scenarios pass`
   - Web 前端 Node 测试（`node --test tests/web_*.test.cjs`）：`86/86 pass`
+
+### 8.6 体验深化与实战增强（已完成，2026-12-25 验收通过）
+
+- [x] **多模型执行与常驻用量看板**：精简外部执行引擎为 Antigravity (`agy`) + Gemini CLI + Navora 内置引擎（DeepSeek），并在待办右侧边栏落地可折叠“品”字三模型用量看板（剩余额度环形图、余额、输入/输出 Token 与按模型独立统计的缓存命中率）
+- [x] **全站 UI 边框规范与主题升级**：新增 [`console-shell.css`](../../channel/web/static/css/console-shell.css) 统一全站 12 个视图的 `6px` 贴边边框与待办式工作台布局；合并冗余配色并上线 8 套高对比度明暗双态主题（含星霜、宣纸、晴空、抹茶、玫瑰、钛银、紫藤）
+- [x] **GitHub 连接器凭据自动发现与 ETag 缓存**：支持自动复用本机 `GITHUB_TOKEN` / `gh auth token` / `git credential` 凭据并启用 `If-None-Match` 条件请求，解决匿名 403 限流问题
+- [x] **记忆图谱精准度升级与主对话 GraphRAG**：修复中文提交动词误抽为人物实体的问题，补充实体重命名/合并/删除 API 与前端交互，并将双时态图谱与语音灵感接入 [`memory_search.py`](../../agent/tools/memory/memory_search.py) 主对话检索工具
+- [x] **Notion 与飞书开放平台被动连接器**：新增 [`notion_connector.py`](../../agent/connectors/notion_connector.py) 与 [`feishu_connector.py`](../../agent/connectors/feishu_connector.py)，补齐 6 大零风控开放数据源（本地文档 / 本地录音 / GitHub / IMAP 邮箱 / Notion / 飞书），全量回归 `23/23` Python 单测 + `86/86` 前端测试全部通过
 
 ---
 
