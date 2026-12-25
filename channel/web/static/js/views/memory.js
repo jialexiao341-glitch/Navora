@@ -524,10 +524,24 @@ function confirmRestoreEvolutionBackup(backupId, changedCount) {
 
 function switchMemoryTab(tab) {
     document.querySelectorAll('.memory-tab').forEach(el => el.classList.remove('active'));
-    document.getElementById('memory-tab-' + tab).classList.add('active');
+    document.getElementById('memory-tab-' + tab)?.classList.add('active');
     document.getElementById('memory-panel-diff')?.classList.add('hidden');
     document.getElementById('memory-panel-viewer')?.classList.add('hidden');
     document.getElementById('memory-panel-list')?.classList.remove('hidden');
+
+    const isGraph = tab === 'graph';
+    document.getElementById('memory-graph-pane')?.classList.toggle('hidden', !isGraph);
+    if (isGraph) {
+        document.getElementById('memory-list')?.classList.add('hidden');
+        document.getElementById('memory-empty')?.classList.add('hidden');
+        document.getElementById('memory-index-card')?.classList.add('hidden');
+        document.getElementById('evolution-backups-section')?.classList.add('hidden');
+        document.getElementById('memory-search-results')?.classList.add('hidden');
+        loadMemoryGraphView();
+        routeNoteTab('memory', tab);
+        return;
+    }
+
     // The "dreams" tab now surfaces self-evolution logs (merged with dream diaries).
     memoryCategory = tab === 'dreams' ? 'evolution' : 'memory';
     const q = document.getElementById('memory-search-input')?.value?.trim() || '';
@@ -539,6 +553,164 @@ function switchMemoryTab(tab) {
         loadMemoryView(1);
     }
     routeNoteTab('memory', tab);
+}
+
+let memoryGraphCategory = '';
+
+const _GRAPH_CAT_COLORS = {
+    project: '#3b82f6',
+    person: '#8b5cf6',
+    topic: '#10b981',
+    schedule: '#f59e0b',
+    knowledge: '#06b6d4',
+    life: '#ec4899',
+};
+
+function selectMemoryGraphCategory(cat) {
+    memoryGraphCategory = cat || '';
+    document.querySelectorAll('#memory-graph-cats [data-graph-cat]').forEach(btn => {
+        const active = (btn.dataset.graphCat || '') === memoryGraphCategory;
+        btn.className = active
+            ? 'px-3 py-1.5 rounded-lg text-xs font-medium bg-primary-500 text-white cursor-pointer'
+            : 'px-3 py-1.5 rounded-lg text-xs font-medium bg-panel border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 cursor-pointer';
+    });
+    loadMemoryGraphView();
+}
+
+function _renderMemoryGraphSvg(nodes, links) {
+    const canvas = document.getElementById('memory-graph-canvas');
+    const countEl = document.getElementById('memory-graph-node-count');
+    if (countEl) countEl.textContent = `${nodes.length} nodes · ${links.length} edges`;
+    if (!canvas) return;
+    if (!nodes.length) {
+        canvas.innerHTML = `<p class="text-xs text-slate-400">${escapeHtml(t('graph_empty'))}</p>`;
+        return;
+    }
+
+    const w = canvas.clientWidth || 520;
+    const h = 380;
+    const cx = w / 2;
+    const cy = h / 2;
+    const radius = Math.min(w, h) * 0.34;
+    const pos = {};
+    nodes.forEach((n, idx) => {
+        const angle = (2 * Math.PI * idx) / Math.max(1, nodes.length) - Math.PI / 2;
+        pos[n.id] = {
+            x: nodes.length === 1 ? cx : cx + radius * Math.cos(angle),
+            y: nodes.length === 1 ? cy : cy + radius * Math.sin(angle),
+        };
+    });
+
+    const edgesSvg = links.map(l => {
+        const a = pos[l.source];
+        const b = pos[l.target];
+        if (!a || !b) return '';
+        return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5" />`;
+    }).join('');
+
+    const nodesSvg = nodes.map(n => {
+        const p = pos[n.id];
+        const fill = _GRAPH_CAT_COLORS[n.category] || '#64748b';
+        const r = Math.min(24, 13 + Math.min(8, Number(n.mention_count || 1) * 1.5));
+        const label = escapeHtml((n.name || '').slice(0, 14));
+        return `
+            <g class="cursor-pointer" onclick="loadMemoryEntityDetail('${escapeHtml(n.id)}')">
+                <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" fill="${fill}" fill-opacity="0.88" stroke="#ffffff" stroke-width="1.5"></circle>
+                <text x="${p.x.toFixed(1)}" y="${(p.y + r + 13).toFixed(1)}" text-anchor="middle" font-size="11" fill="currentColor" opacity="0.85">${label}</text>
+            </g>
+        `;
+    }).join('');
+
+    canvas.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="w-full h-full text-slate-700 dark:text-slate-200">${edgesSvg}${nodesSvg}</svg>`;
+}
+
+function loadMemoryEntityDetail(entityId) {
+    const box = document.getElementById('memory-graph-detail');
+    if (!box || !entityId) return;
+    fetch(`/api/memory/entity?id=${encodeURIComponent(entityId)}`)
+        .then(r => r.json())
+        .then(data => {
+            if (!data || data.status !== 'success' || !data.entity) return;
+            const e = data.entity;
+            const rels = Array.isArray(e.relations) ? e.relations : [];
+            const aliases = Array.isArray(e.aliases) && e.aliases.length ? ` (${e.aliases.join(', ')})` : '';
+            box.innerHTML = `
+                <div class="pb-2.5 border-b border-slate-200 dark:border-white/10">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="text-sm font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(e.name + aliases)}</span>
+                        <span class="px-1.5 py-0.5 rounded text-[10px] uppercase bg-primary-500/15 text-primary-600 dark:text-primary-300">${escapeHtml(e.category)}</span>
+                    </div>
+                    ${e.summary ? `<p class="text-xs text-slate-500 dark:text-slate-400 mt-1">${escapeHtml(e.summary)}</p>` : ''}
+                </div>
+                <div class="space-y-2">
+                    ${rels.length ? rels.map(r => `
+                        <div class="p-2.5 rounded-lg border border-slate-200 dark:border-white/10 ${r.invalid_at ? 'opacity-55' : ''}">
+                            <div class="flex items-center justify-between gap-2 mb-1">
+                                <span class="font-medium text-slate-700 dark:text-slate-200">${escapeHtml(r.src_name || '')} → ${escapeHtml(r.dst_name || '')}</span>
+                                <span class="px-1.5 py-0.5 rounded text-[10px] ${r.invalid_at ? 'bg-slate-200 dark:bg-white/10 text-slate-500' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'}">${r.invalid_at ? '历史' : escapeHtml(r.relation_type)}</span>
+                            </div>
+                            <p class="text-slate-600 dark:text-slate-300">${escapeHtml(r.fact || r.evidence_excerpt || '')}</p>
+                            ${r.evidence_url ? `<a href="${escapeHtml(r.evidence_url)}" target="_blank" rel="noopener" class="inline-block mt-1 text-[11px] text-primary-500 hover:underline truncate max-w-full">${escapeHtml(r.evidence_url)}</a>` : ''}
+                        </div>
+                    `).join('') : `<p class="text-slate-400">${escapeHtml(t('graph_no_relations'))}</p>`}
+                </div>
+            `;
+        })
+        .catch(() => {});
+}
+
+function loadMemoryGraphView() {
+    const q = document.getElementById('memory-search-input')?.value?.trim() || '';
+    const params = new URLSearchParams();
+    if (memoryGraphCategory) params.set('category', memoryGraphCategory);
+    if (q) params.set('q', q);
+
+    fetch(`/api/memory/graph?${params.toString()}`)
+        .then(r => r.json())
+        .then(data => {
+            if (!data || data.status !== 'success') return;
+            const digestEl = document.getElementById('dream-run-digest');
+            const statsEl = document.getElementById('dream-run-stats');
+            if (data.latest_dream) {
+                const dr = data.latest_dream;
+                if (digestEl) digestEl.textContent = dr.digest_text || t('dream_digest_empty');
+                if (statsEl) {
+                    statsEl.textContent = `${dr.events_count || 0} 条记录 · ${(dr.sources || []).length} 个来源 · ${dr.nodes_updated || 0} 个节点`;
+                }
+            }
+            const nodes = Array.isArray(data.nodes) ? data.nodes : [];
+            const links = Array.isArray(data.links) ? data.links : [];
+            _renderMemoryGraphSvg(nodes, links);
+
+            const detailBox = document.getElementById('memory-graph-detail');
+            if (detailBox) {
+                if (!nodes.length) {
+                    detailBox.innerHTML = `<p class="text-slate-400">${escapeHtml(t('graph_empty_hint'))}</p>`;
+                } else {
+                    detailBox.innerHTML = nodes.slice(0, 12).map(n => `
+                        <button type="button" onclick="loadMemoryEntityDetail('${escapeHtml(n.id)}')"
+                                class="w-full text-left p-2.5 rounded-lg border border-slate-200 dark:border-white/10 hover:border-primary-400 transition-colors cursor-pointer">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="font-medium text-slate-800 dark:text-slate-100">${escapeHtml(n.name)}</span>
+                                <span class="text-[10px] uppercase text-slate-400">${escapeHtml(n.category)} · ${n.mention_count || 1}</span>
+                            </div>
+                            ${n.summary ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">${escapeHtml(n.summary)}</p>` : ''}
+                        </button>
+                    `).join('');
+                }
+            }
+        })
+        .catch(() => {});
+}
+
+function triggerFullSourceDream() {
+    const btn = document.getElementById('dream-run-now-btn');
+    if (btn) btn.disabled = true;
+    fetch('/api/memory/dream/run', { method: 'POST' })
+        .then(r => r.json())
+        .then(() => loadMemoryGraphView())
+        .catch(() => {})
+        .finally(() => { if (btn) btn.disabled = false; });
 }
 
 function loadMemoryView(page) {

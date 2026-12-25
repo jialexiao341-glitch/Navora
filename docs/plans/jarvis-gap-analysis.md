@@ -328,7 +328,7 @@ flowchart TD
 | :---: | :--- | :--- | :---: | :--- | :---: |
 | **P0** | **Sprint 1：主动闭环 MVP** | 独立 Todo 待办引擎、对话/Deep Dream 自动提 DDL、Electron 原生系统弹窗提醒、每晚 22:00 日报 / 周日周报自动复盘、待办一键派发内部 Agent 并跳转产物预览 | **5–7 人日**<br>（1–1.5 周） | **M1**：无需外部 SaaS，单靠 Navora 现有对话即可跑通主动闭环 | ✅ 已完成 |
 | **P0** | **Sprint 2：多源被动采集** | `agent/connectors/` 框架、`raw_events` / `sync_cursors`、首批 3 个高频数据源（本地文档目录 / GitHub Issues & PR / 通用 IMAP 邮箱）、本地规则噪声预过滤与前端「数据源」面板 | **6–8 人日**<br>（约 1.5 周） | **M2**：后台静默增量采集日常数字足迹 | ✅ 已完成 |
-| **P0** | **Sprint 3：全源 Dreaming 与图谱** | 每 2 小时全源 Dreaming（三级漏斗）、SQLite 双时态实体关系表（`mem_entities` / `mem_relations` / `dream_runs`）、6 大分类记忆视图 + D3 人物关系图谱 + 原文/附件溯源 | **7–9 人日**<br>（1.5–2 周） | **M3**：真正实现“未开口，已着手”记忆与提醒体验 | ⏳ 待开始 |
+| **P0** | **Sprint 3：全源 Dreaming 与图谱** | 每 2 小时全源 Dreaming、SQLite 双时态实体关系表（`mem_entities` / `mem_relations` / `dream_runs`）、6 大分类记忆视图 + 整理摘要卡 + 交互式关系图谱与原文溯源 | **7–9 人日**<br>（1.5–2 周） | **M3**：真正实现“未开口，已着手”记忆与提醒体验 | ✅ 已完成 |
 | **P1** | **Sprint 4：「Work」外部编排** | `agent/work/` 编排器、`git worktree` 隔离、外部 Coding Agent（Codex / Claude Code CLI / ACP）、Maker + Checker 双路核对进度看板、Navora Local MCP Server | **7–10 人日**<br>（1.5–2 周） | **M4**：一键派发双路协同交付与交叉核对 | ⏳ 待开始 |
 | **P2** | **Sprint 5：原生音频与交互打磨** | 录音目录监听、VAD 切片、`voice/multimodal_audio.py` 原生音频多模态接口、灵感自动归档与波形回听、侧边栏高频主视图收拢、（按需）macOS 打包适配 | **6–9 人日**<br>（1.5–2 周） | **M5**：完整对标视频全部核心体验 | ⏳ 待开始 |
 
@@ -344,6 +344,17 @@ flowchart TD
   - Python 单元测试（[`tests/test_todos_and_reviews.py`](../../tests/test_todos_and_reviews.py)）：`5/5 OK`
   - 路由契约检查（`tests/test_web_console_routing.py` + `check-router.mjs`）：`12/12 + all scenarios pass`
   - Web 前端 Node 测试（`node --test tests/web_*.test.cjs`）：`86/86 pass`
+
+### 8.3 P0（Sprint 3）细分任务清单（已完成，2026-12-25 验收通过）
+
+- [x] **S3-1 双时态实体关系图谱存储**：新建 [`agent/memory/graph_store.py`](../../agent/memory/graph_store.py)，在 `assistant.db` 落地 `mem_entities`（6 大分类 + 别名消歧）、`mem_relations`（`valid_at`/`invalid_at` 双时态边失效 + 原文/URL 溯源）与 `dream_runs`
+- [x] **S3-2 全源定时 Dreaming 管线**：新建 [`agent/memory/dream_pipeline.py`](../../agent/memory/dream_pipeline.py)，每 2 小时自动消费 `raw_events`（pending）与每日记忆文件，自动抽取人物/项目/话题/日程/生活节点与关系、补漏提取待办并产出整理摘要卡
+- [x] **S3-3 GitHub Commits 增量同步增强**：在 [`agent/connectors/github_connector.py`](../../agent/connectors/github_connector.py) 补齐最近 Commits 同步，个人仓库无 Open Issue 时同样可沉淀开发动态
+- [x] **S3-4 Memory Graph Web API 与前端「记忆图谱」视图**：新增 [`channel/web/api/memory_graph.py`](../../channel/web/api/memory_graph.py)（`/api/memory/graph`、`/api/memory/dream/run`、`/api/memory/entity`、`/api/memory/graph/query`），并在 [`memory.html`](../../channel/web/templates/views/memory.html) / [`memory.js`](../../channel/web/static/js/views/memory.js) 新增 `/memory/graph` 视图（Dreaming 摘要卡 + 6 分类筛选 + 交互式关系图谱 + 双时态关系溯源）
+- [x] **S3-5 自动化测试与验收**：
+  - Python 单元测试（[`tests/test_memory_graph.py`](../../tests/test_memory_graph.py) + Sprint 1/2 回归）：`12/12 OK`
+  - 路由契约检查（`tests/test_web_console_routing.py` + `check-router.mjs`）：`12/12 + all scenarios pass`
+  - Web 前端 Node 测试（`node --test tests/web_*.test.cjs`）：`86/86 pass`
   - Electron 主进程 TypeScript 类型检查（`tsc -p tsconfig.main.json --noEmit`）：`0 errors`
 
 ### 8.2 P0（Sprint 2）细分任务清单（已完成，2026-12-25 验收通过）
@@ -357,6 +368,17 @@ flowchart TD
 - [x] **S2-4 Web API 与前端「数据源」工作台**：新增 [`channel/web/api/connectors.py`](../../channel/web/api/connectors.py)（`/api/connectors/*`），在 `/todos/sources` 新增数据源配置、一键同步与最近采集事件流面板
 - [x] **S2-5 自动化测试与验收**：
   - Python 单元测试（[`tests/test_connectors.py`](../../tests/test_connectors.py) + [`tests/test_todos_and_reviews.py`](../../tests/test_todos_and_reviews.py)）：`9/9 OK`
+  - 路由契约检查（`tests/test_web_console_routing.py` + `check-router.mjs`）：`12/12 + all scenarios pass`
+  - Web 前端 Node 测试（`node --test tests/web_*.test.cjs`）：`86/86 pass`
+
+### 8.3 P0（Sprint 3）细分任务清单（已完成，2026-12-25 验收通过）
+
+- [x] **S3-1 双时态实体关系图谱存储**：新建 [`agent/memory/graph_store.py`](../../agent/memory/graph_store.py)，在 `assistant.db` 落地 `mem_entities`（6 大分类 + 别名消歧）、`mem_relations`（`valid_at`/`invalid_at` 双时态边失效 + 原文/URL 溯源）与 `dream_runs`
+- [x] **S3-2 全源定时 Dreaming 管线**：新建 [`agent/memory/dream_pipeline.py`](../../agent/memory/dream_pipeline.py)，每 2 小时自动消费 `raw_events`（pending）与每日记忆文件，自动抽取人物/项目/话题/日程/生活节点与关系、补漏提取待办并产出整理摘要卡
+- [x] **S3-3 GitHub Commits 增量同步增强**：在 [`agent/connectors/github_connector.py`](../../agent/connectors/github_connector.py) 补齐最近 Commits 同步，个人仓库无 Open Issue 时同样可沉淀开发动态
+- [x] **S3-4 Memory Graph Web API 与前端「记忆图谱」视图**：新增 [`channel/web/api/memory_graph.py`](../../channel/web/api/memory_graph.py)（`/api/memory/graph`、`/api/memory/dream/run`、`/api/memory/entity`、`/api/memory/graph/query`），并在 [`memory.html`](../../channel/web/templates/views/memory.html) / [`memory.js`](../../channel/web/static/js/views/memory.js) 新增 `/memory/graph` 视图（Dreaming 摘要卡 + 6 分类筛选 + 交互式关系图谱 + 双时态关系溯源）
+- [x] **S3-5 自动化测试与验收**：
+  - Python 单元测试（[`tests/test_memory_graph.py`](../../tests/test_memory_graph.py) + Sprint 1/2 回归）：`12/12 OK`
   - 路由契约检查（`tests/test_web_console_routing.py` + `check-router.mjs`）：`12/12 + all scenarios pass`
   - Web 前端 Node 测试（`node --test tests/web_*.test.cjs`）：`86/86 pass`
 

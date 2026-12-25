@@ -1,0 +1,286 @@
+"""Full-source scheduled Dreaming pipeline (P0 Sprint 3).
+
+Runs every 2 hours (or on-demand via API) to digest:
+1. Pending ``raw_events`` ingested by passive Connectors (local docs, GitHub, IMAP)
+2. Recent daily memory markdown records under ``workspace/memory/``
+
+Produces structured entities (project/person/topic/schedule/knowledge/life),
+bi-temporal relations with source evidence, and a ``dream_runs`` digest card.
+"""
+
+from __future__ import annotations
+
+import re
+import threading
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from common.log import logger
+from agent.connectors.runner import get_connector_store
+from agent.memory.graph_store import MemoryGraphStore
+from agent.todo.service import ingest_todos_from_summary, resolve_assistant_db_path
+
+_lock = threading.Lock()
+_graph_instance: Optional[MemoryGraphStore] = None
+_graph_path: Optional[Path] = None
+_dream_bg_started = False
+
+_PROJECT_BRACKET_RE = re.compile(r"[「【\[]([^」】\]]{2,30})[」】\]]")
+_PERSON_STOPWORDS = frozenset({
+    "我们", "大家", "今天", "明天", "需要", "已经", "负责", "新增", "更新", "持续",
+    "支持", "完善", "修复", "合并", "直接", "自动", "完成", "开始", "继续", "准备",
+    "用户", "系统", "任务", "项目", "接口", "功能", "文档", "代码", "测试", "配置",
+})
+_PERSON_ASSIGN_RE = re.compile(
+    r"(?:^|[\s,，。：:；;（(\-])([\u4e00-\u9fff]{2,3}|[A-Z][a-z]{2,15})(?:负责|主导|跟进|打样|owns|leads)"
+)
+_EMAIL_NAME_RE = re.compile(r'^"?([^"<@]{2,40})"?\s*<([^>]+)>')
+_SCHEDULE_CUE_RE = re.compile(r"(评审|会议|截止|DDL|周[一二三四五六日天]|明天|下周|meeting|review)", re.IGNORECASE)
+_LIFE_CUE_RE = re.compile(r"(健身|体检|旅行|家人|买菜|天气|热汤|休假|生日|生活)", re.IGNORECASE)
+
+
+def get_graph_store(workspace_dir: Optional[Path] = None) -> MemoryGraphStore:
+    global _graph_instance, _graph_path
+    target = resolve_assistant_db_path(workspace_dir).resolve()
+    with _lock:
+        if _graph_instance is None or _graph_path != target:
+            _graph_instance = MemoryGraphStore(target)
+            _graph_path = target
+        return _graph_instance
+
+
+def reset_graph_store() -> None:
+    global _graph_instance, _graph_path
+    with _lock:
+        _graph_instance = None
+        _graph_path = None
+
+
+def _extract_person_from_author(author: str) -> Optional[Tuple[str, List[str]]]:
+    raw = (author or "").strip()
+    if not raw or raw.lower() in ("local", "system", "unknown"):
+        return None
+    m = _EMAIL_NAME_RE.match(raw)
+    if m:
+        name = m.group(1).strip()
+        addr = m.group(2).strip()
+        return name, [addr]
+    if "@" in raw:
+        local_part = raw.split("@", 1)[0].strip()
+        return local_part, [raw]
+    return raw[:40], []
+
+
+def _extract_project_from_event(ev: Dict[str, Any]) -> Optional[str]:
+    source = ev.get("source") or ""
+    title = ev.get("title") or ""
+    source_id = ev.get("source_id") or ""
+    if source == "github":
+        # "[owner/repo #12] title" or "owner/repo@sha"
+        m = re.match(r"^\[?([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)", title) or re.match(
+            r"^([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)", source_id
+        )
+        if m:
+            return m.group(1).split("/")[-1]
+    m = _PROJECT_BRACKET_RE.search(title) or _PROJECT_BRACKET_RE.search(ev.get("content") or "")
+    if m:
+        candidate = m.group(1).strip()
+        if not candidate.startswith("#") and "/" not in candidate:
+            return candidate
+    if source == "local_folder" and title:
+        stem = Path(title).stem.strip()
+        if len(stem) >= 2:
+            return stem[:40]
+    return None
+
+
+def _classify_event_category(text: str) -> str:
+    if _LIFE_CUE_RE.search(text):
+        return "life"
+    if _SCHEDULE_CUE_RE.search(text):
+        return "schedule"
+    return "topic"
+
+
+def run_full_source_dream(
+    workspace_dir: Optional[Path] = None,
+    *,
+    max_events: int = 80,
+) -> Dict[str, Any]:
+    """Digest all pending raw_events + today's daily memory into the entity graph."""
+    started = time.time()
+    conn_store = get_connector_store(workspace_dir)
+    graph = get_graph_store(workspace_dir)
+    ws = Path(workspace_dir) if workspace_dir else graph.db_path.parent
+
+    pending_events = conn_store.list_events(dream_status="pending", limit=max_events)
+    sources: List[str] = []
+    nodes_updated = 0
+    relations_updated = 0
+    todos_created = 0
+    digest_snippets: List[str] = []
+    processed_ids: List[str] = []
+
+    # Also read today's daily memory if it has bullets
+    today_file = ws / "memory" / f"{datetime.now().strftime('%Y-%m-%d')}.md"
+    synthetic_events: List[Dict[str, Any]] = list(pending_events)
+    if today_file.is_file():
+        try:
+            text = today_file.read_text(encoding="utf-8", errors="ignore").strip()
+            bullets = [ln[2:].strip() for ln in text.splitlines() if ln.strip().startswith("- ") and len(ln.strip()) > 6]
+            if bullets:
+                synthetic_events.append(
+                    {
+                        "id": f"daily_{today_file.stem}",
+                        "source": "daily_memory",
+                        "source_id": today_file.name,
+                        "author": "",
+                        "title": f"今日记忆 ({today_file.stem})",
+                        "content": "\n".join(f"- {b}" for b in bullets[:12]),
+                        "url": str(today_file),
+                        "occurred_at": today_file.stat().st_mtime,
+                        "_synthetic": True,
+                    }
+                )
+        except OSError:
+            pass
+
+    for ev in synthetic_events:
+        src = ev.get("source") or "unknown"
+        if src not in sources:
+            sources.append(src)
+        title = (ev.get("title") or "").strip()
+        content = (ev.get("content") or "").strip()
+        combined = f"{title}\n{content}".strip()
+        occurred_at = float(ev.get("occurred_at") or started)
+        excerpt = (content.splitlines()[0] if content else title)[:220]
+
+        # 1. Project entity
+        project_ent = None
+        proj_name = _extract_project_from_event(ev)
+        if proj_name:
+            project_ent, created = graph.upsert_entity(
+                "project", proj_name, summary=excerpt, now_ts=occurred_at
+            )
+            nodes_updated += 1
+
+        # 2. Person entities (author + explicit assignee mentions)
+        person_entities: List[Dict[str, Any]] = []
+        author_info = _extract_person_from_author(ev.get("author") or "")
+        if author_info:
+            pname, aliases = author_info
+            pent, _ = graph.upsert_entity(
+                "person", pname, aliases=aliases, summary=f"来源：{src}", now_ts=occurred_at
+            )
+            person_entities.append(pent)
+            nodes_updated += 1
+
+        for m in _PERSON_ASSIGN_RE.finditer(combined):
+            mentioned_name = m.group(1).strip()
+            if mentioned_name in _PERSON_STOPWORDS:
+                continue
+            pent, _ = graph.upsert_entity(
+                "person", mentioned_name, summary=excerpt, now_ts=occurred_at
+            )
+            if not any(p["id"] == pent["id"] for p in person_entities):
+                person_entities.append(pent)
+                nodes_updated += 1
+
+        # 3. Topic / Schedule / Life entity if no project was matched
+        target_ent = project_ent
+        if target_ent is None and title:
+            cat = _classify_event_category(combined)
+            target_ent, _ = graph.upsert_entity(
+                cat, title[:60], summary=excerpt, now_ts=occurred_at
+            )
+            nodes_updated += 1
+
+        # 4. Link persons -> project/topic with bi-temporal evidence
+        if target_ent is not None:
+            for pent in person_entities:
+                if pent["id"] == target_ent["id"]:
+                    continue
+                is_owner = bool(re.search(rf"{re.escape(pent['name'])}(?:负责|主导|打样|owns|leads)", combined))
+                rel_type = "owns" if is_owner else "works_on"
+                fact = f"{pent['name']} {'负责' if is_owner else '参与'}「{target_ent['name']}」：{excerpt}"
+                _, rel_created = graph.upsert_relation(
+                    pent["id"],
+                    target_ent["id"],
+                    rel_type,
+                    fact,
+                    evidence_event_id=ev.get("id") or "",
+                    evidence_excerpt=excerpt,
+                    evidence_url=ev.get("url") or "",
+                    valid_at=occurred_at,
+                    supersede_existing=is_owner,
+                )
+                if rel_created:
+                    relations_updated += 1
+
+        # 5. Extract any missed todos/DDLs
+        if not ev.get("_synthetic"):
+            created_todos = ingest_todos_from_summary(
+                combined,
+                workspace_dir=ws,
+                source_type=src,
+                source_ref=ev.get("url") or ev.get("source_id") or ev.get("id") or "",
+                reference_time=datetime.fromtimestamp(occurred_at),
+            )
+            todos_created += len(created_todos)
+            processed_ids.append(ev["id"])
+
+        if title and len(digest_snippets) < 3:
+            digest_snippets.append(title[:50])
+
+    # Mark consumed raw_events as processed
+    if processed_ids:
+        with conn_store._lock, conn_store._connect() as conn:
+            placeholders = ",".join("?" for _ in processed_ids)
+            conn.execute(
+                f"UPDATE raw_events SET dream_status = 'processed' WHERE id IN ({placeholders})",
+                processed_ids,
+            )
+
+    digest_text = (
+        "；".join(digest_snippets)
+        if digest_snippets
+        else "本轮无新增待整理事件，记忆图谱保持最新。"
+    )
+    finished = time.time()
+    run_record = graph.record_dream_run(
+        started_at=started,
+        finished_at=finished,
+        events_count=len(synthetic_events),
+        sources=sources,
+        nodes_updated=nodes_updated,
+        relations_updated=relations_updated,
+        todos_created=todos_created,
+        digest_text=digest_text,
+    )
+    logger.info(
+        f"[DreamPipeline] Completed run {run_record['id']}: "
+        f"events={len(synthetic_events)}, sources={len(sources)}, "
+        f"nodes={nodes_updated}, relations={relations_updated}, todos={todos_created}"
+    )
+    return run_record
+
+
+def start_dream_background_loop(interval_seconds: int = 7200) -> None:
+    """Start background daemon thread running full-source Dreaming every 2 hours."""
+    global _dream_bg_started
+    with _lock:
+        if _dream_bg_started:
+            return
+        _dream_bg_started = True
+
+    def _loop() -> None:
+        while True:
+            time.sleep(max(300, int(interval_seconds)))
+            try:
+                run_full_source_dream()
+            except Exception as e:
+                logger.warning(f"[DreamPipeline] Scheduled dream failed: {e}")
+
+    threading.Thread(target=_loop, daemon=True, name="navora-dream-pipeline").start()

@@ -44,7 +44,7 @@ for (const view in ROUTE_PATHS) ROUTE_VIEWS[ROUTE_PATHS[view]] = view;
 
 const ROUTE_TABS = {
     config:    ['basic', 'models', 'integrations'],
-    memory:    ['files', 'dreams'],
+    memory:    ['files', 'dreams', 'graph'],
     tasks:     ['tasks', 'records'],
     knowledge: ['docs', 'graph'],
     todos:     ['today', 'inbox', 'reviews', 'sources'],

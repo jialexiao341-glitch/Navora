@@ -56,6 +56,10 @@ from channel.web.api.memory import (  # noqa: F401
     EvolutionBackupsHandler, MemoryContentHandler, MemoryHandler,
     MemoryIndexRebuildHandler, MemoryIndexStatusHandler, MemorySearchHandler,
 )
+from channel.web.api.memory_graph import (  # noqa: F401
+    MemoryDreamRunHandler, MemoryEntityDetailHandler,
+    MemoryGraphHandler, MemoryGraphQueryHandler,
+)
 from channel.web.api.menu import MenuHandler  # noqa: F401
 from channel.web.api.models import ModelsHandler  # noqa: F401
 from channel.web.api.openai_compat import (  # noqa: F401
@@ -179,6 +183,10 @@ URLS = (
     '/api/memory/evolution/backups', 'EvolutionBackupsHandler',
     '/api/memory/evolution/diff', 'EvolutionBackupDiffHandler',
     '/api/memory/evolution/restore', 'EvolutionBackupRestoreHandler',
+    '/api/memory/graph/query', 'MemoryGraphQueryHandler',
+    '/api/memory/graph', 'MemoryGraphHandler',
+    '/api/memory/dream/run', 'MemoryDreamRunHandler',
+    '/api/memory/entity', 'MemoryEntityDetailHandler',
     '/api/knowledge/list', 'KnowledgeListHandler',
     '/api/knowledge/read', 'KnowledgeReadHandler',
     '/api/knowledge/search', 'KnowledgeSearchHandler',

@@ -51,6 +51,7 @@ class GitHubConnector(BaseConnector):
             return SyncResult(error="repos is required (e.g. owner/repo)")
 
         since = (cursor.get("since") or "").strip()
+        include_commits = self.config.get("include_commits", True)
         max_updated = since
         events: List[RawEventDraft] = []
         scanned = 0
@@ -67,32 +68,67 @@ class GitHubConnector(BaseConnector):
             except Exception as e:
                 return SyncResult(error=f"GitHub API error for {repo}: {e}")
 
-            if not isinstance(items, list):
-                continue
-            for item in items:
-                scanned += 1
-                num = item.get("number")
-                title = str(item.get("title") or "").strip()
-                body = str(item.get("body") or "").strip()
-                updated_at = str(item.get("updated_at") or "")
-                if updated_at and updated_at > max_updated:
-                    max_updated = updated_at
-                user_obj = item.get("user") or {}
-                author = str(user_obj.get("login") or "")
-                is_pr = "pull_request" in item
-                kind = "pr" if is_pr else "issue"
-                events.append(
-                    RawEventDraft(
-                        source=self.connector_type,
-                        source_id=f"{repo}#{num}",
-                        event_type=f"github_{kind}",
-                        title=f"[{repo} #{num}] {title}",
-                        content=body[:6000] or title,
-                        author=author,
-                        url=str(item.get("html_url") or ""),
-                        occurred_at=_parse_iso_ts(updated_at),
+            if isinstance(items, list):
+                for item in items:
+                    scanned += 1
+                    num = item.get("number")
+                    title = str(item.get("title") or "").strip()
+                    body = str(item.get("body") or "").strip()
+                    updated_at = str(item.get("updated_at") or "")
+                    if updated_at and updated_at > max_updated:
+                        max_updated = updated_at
+                    user_obj = item.get("user") or {}
+                    author = str(user_obj.get("login") or "")
+                    is_pr = "pull_request" in item
+                    kind = "pr" if is_pr else "issue"
+                    events.append(
+                        RawEventDraft(
+                            source=self.connector_type,
+                            source_id=f"{repo}#{num}",
+                            event_type=f"github_{kind}",
+                            title=f"[{repo} #{num}] {title}",
+                            content=body[:6000] or title,
+                            author=author,
+                            url=str(item.get("html_url") or ""),
+                            occurred_at=_parse_iso_ts(updated_at),
+                        )
                     )
-                )
+
+            if include_commits:
+                c_qs = {"per_page": "15"}
+                if since:
+                    c_qs["since"] = since
+                c_url = f"https://api.github.com/repos/{repo}/commits?{urllib.parse.urlencode(c_qs)}"
+                try:
+                    commits = self._request_json(c_url, token)
+                except Exception:
+                    commits = []
+                if isinstance(commits, list):
+                    for cm in commits:
+                        sha = str(cm.get("sha") or "")[:10]
+                        if not sha:
+                            continue
+                        scanned += 1
+                        commit_obj = cm.get("commit") or {}
+                        msg = str(commit_obj.get("message") or "").strip()
+                        first_line = msg.splitlines()[0] if msg else sha
+                        author_meta = commit_obj.get("author") or {}
+                        gh_author = (cm.get("author") or {}).get("login") or author_meta.get("name") or ""
+                        c_date = str(author_meta.get("date") or "")
+                        if c_date and c_date > max_updated:
+                            max_updated = c_date
+                        events.append(
+                            RawEventDraft(
+                                source=self.connector_type,
+                                source_id=f"{repo}@{sha}",
+                                event_type="github_commit",
+                                title=f"[{repo}] {first_line[:120]}",
+                                content=msg[:4000] or first_line,
+                                author=str(gh_author),
+                                url=str(cm.get("html_url") or ""),
+                                occurred_at=_parse_iso_ts(c_date),
+                            )
+                        )
 
         next_since = max_updated or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         return SyncResult(
