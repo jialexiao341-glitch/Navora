@@ -950,15 +950,15 @@ function setupIPC() {
     event.returnValue = app.getLocale() || app.getSystemLocale?.() || ''
   })
 
-  // Show a native OS notification (e.g. a scheduler reminder or a finished
-  // task). Clicking it brings the window forward and asks the renderer to open
-  // the given session.
-  ipcMain.handle('notify', (_event, payload: { title?: string; body?: string; sessionId?: string; agentId?: string; silent?: boolean; force?: boolean }) => {
+  // Show a native OS notification (e.g. a scheduler reminder, a todo DDL
+  // alert, or a finished task). Clicking it brings the window forward and asks
+  // the renderer to open the given session or view (or opens a local attachment).
+  ipcMain.handle('notify', (_event, payload: { title?: string; body?: string; sessionId?: string; agentId?: string; view?: string; tab?: string; openPath?: string; silent?: boolean; force?: boolean }) => {
     if (!Notification.isSupported() || !payload?.body) return false
     // Skip when the window is focused: the user is already watching, so a
     // notification (and sound) would just be noise, especially for short tasks.
-    // Exception: a scheduled task (force) may fire into a session the user
-    // isn't viewing even while the window is focused, so they must be told.
+    // Exception: a scheduled task or todo reminder (force) may fire while the
+    // window is focused, so the user must still be told.
     if (!payload.force && mainWindow?.isFocused()) return false
     // Use the runtime app icon if one was set (via set-app-icon), so the
     // notification matches the current window/Dock icon. Falls back to the
@@ -976,8 +976,13 @@ function setupIPC() {
         mainWindow.show()
         mainWindow.focus()
       }
+      if (payload.openPath && fs.existsSync(payload.openPath)) {
+        shell.openPath(payload.openPath).catch(() => {})
+      }
       if (payload.sessionId) {
         mainWindow?.webContents.send('open-session', payload.sessionId, payload.agentId)
+      } else if (payload.view) {
+        mainWindow?.webContents.send('open-view', payload.view, payload.tab)
       }
     })
     n.show()

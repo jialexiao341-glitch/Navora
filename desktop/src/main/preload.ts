@@ -133,13 +133,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   setAppTitle: (title: string) => ipcRenderer.invoke('set-app-title', title) as Promise<boolean>,
 
   // Show a native OS notification; clicking it focuses the window and asks the
-  // renderer (via onOpenSession) to open the given session.
-  notify: (payload: { title?: string; body?: string; sessionId?: string; agentId?: string; silent?: boolean; force?: boolean }) =>
+  // renderer (via onOpenSession / onOpenView) to open the target.
+  notify: (payload: { title?: string; body?: string; sessionId?: string; agentId?: string; view?: string; tab?: string; openPath?: string; silent?: boolean; force?: boolean }) =>
     ipcRenderer.invoke('notify', payload) as Promise<boolean>,
   onOpenSession: (callback: (sessionId: string, agentId?: string) => void) => {
     const handler = (_event: unknown, sessionId: string, agentId?: string) => callback(sessionId, agentId)
     ipcRenderer.on('open-session', handler)
     return () => ipcRenderer.removeListener('open-session', handler)
+  },
+  onOpenView: (callback: (viewId: string, tab?: string) => void) => {
+    const handler = (_event: unknown, viewId: string, tab?: string) => callback(viewId, tab)
+    ipcRenderer.on('open-view', handler)
+    return () => ipcRenderer.removeListener('open-view', handler)
   },
 
   // Local audio playlist picker & reader (ambient player persistence on desktop)

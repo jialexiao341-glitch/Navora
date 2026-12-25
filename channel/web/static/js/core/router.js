@@ -23,6 +23,7 @@
 const ROUTE_PATHS = {
     chat:      '',
     inbox:     'inbox',
+    todos:     'todos',
     artifacts: 'artifacts',
     agents:    'agents',
     config:    'settings',
@@ -46,6 +47,7 @@ const ROUTE_TABS = {
     memory:    ['files', 'dreams'],
     tasks:     ['tasks', 'records'],
     knowledge: ['docs', 'graph'],
+    todos:     ['today', 'inbox', 'reviews'],
 };
 
 // The tab a view opens on when the route does not name one. It is left out of
@@ -56,6 +58,7 @@ const ROUTE_DEFAULT_TABS = {
     memory:    'files',
     tasks:     'tasks',
     knowledge: 'docs',
+    todos:     'today',
 };
 
 // URL segment for a tab whose element id reads as an internal name. The path

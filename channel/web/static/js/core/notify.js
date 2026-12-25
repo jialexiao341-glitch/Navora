@@ -286,6 +286,49 @@ function forceScheduledNotification(title, body, sid, agentId) {
     popNotification(title, body, sid, agentId);
 }
 
+function forceTodoReminderNotification(todo) {
+    if (!taskNotifyEnabled || !todo) return;
+    const title = todo.title || t('menu_todos');
+    const duePart = todo.due_at ? `${t('todos_due_prefix')}${todo.due_at.replace('T', ' ')}` : t('todos_reminder_due');
+    const body = todo.source_excerpt ? `${duePart} · ${firstLineSnippet(todo.source_excerpt)}` : duePart;
+    const openPath = Array.isArray(todo.attachments) && todo.attachments.length ? todo.attachments[0] : undefined;
+
+    playNotifyBeep();
+    if (document.hidden) {
+        unreadCount += 1;
+        document.title = `(${unreadCount}) ${baseDocTitle}`;
+    }
+    if (typeof window.electronAPI?.notify === 'function') {
+        window.electronAPI.notify({
+            title: title,
+            body: body,
+            view: 'todos',
+            tab: 'today',
+            openPath: openPath,
+            force: true,
+        }).catch(function() {});
+        return;
+    }
+    if (typeof Notification === 'undefined') return;
+    const fire = function() {
+        try {
+            const n = new Notification(title, { body: body });
+            n.onclick = function() {
+                window.focus();
+                if (typeof navigateTo === 'function') navigateTo('todos', 'today');
+                n.close();
+            };
+        } catch (_) {}
+    };
+    if (Notification.permission === 'granted') fire();
+    else if (Notification.permission === 'default') {
+        Notification.requestPermission().then(function(perm) {
+            if (perm === 'granted') fire();
+            else refreshNotifyBlockedHint();
+        }).catch(function() {});
+    }
+}
+
 document.addEventListener('visibilitychange', function() {
     if (!document.hidden) {
         unreadCount = 0;

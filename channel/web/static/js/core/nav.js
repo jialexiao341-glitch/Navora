@@ -17,6 +17,7 @@ const VIEW_META = {
     channels: { group: 'nav_manage',  page: 'menu_channels' },
     tasks:    { group: 'nav_manage',  page: 'menu_tasks' },
     inbox:    { group: 'nav_chat',    page: 'menu_inbox' },
+    todos:    { group: 'nav_chat',    page: 'menu_todos' },
     logs:     { group: 'nav_monitor', page: 'menu_logs' },
     // An artifact or link the user put in the menu; menu.js names it in the breadcrumb.
     custom:   { group: 'nav_chat',    page: 'menu_chat' },
@@ -114,7 +115,7 @@ document.getElementById('sidebar-nav').addEventListener('click', e => {
     }
     const item = e.target.closest('.sidebar-item');
     if (!item) return;
-    if (item.dataset.view === 'inbox') {
+    if (item.dataset.view === 'inbox' || item.dataset.view === 'todos') {
         if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
         e.preventDefault();
     }
@@ -232,6 +233,7 @@ function navigateTo(viewId, tab) {
     else if (viewId === 'knowledge') { loadKnowledgeView(); if (tab) switchKnowledgeTab(tab); }
     else if (viewId === 'channels') loadChannelsView();
     else if (viewId === 'inbox') loadInbox();
+    else if (viewId === 'todos') loadTodosView(tab || 'today');
     else if (viewId === 'tasks') {
         // Tasks can be created or changed in chat while this view is closed.
         tasksLoaded = false;

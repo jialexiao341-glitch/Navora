@@ -1,0 +1,148 @@
+                <!-- ====================================================== -->
+                <!-- VIEW: Todos & Daily/Weekly Reviews                      -->
+                <!-- ====================================================== -->
+                <div id="view-todos" class="view">
+                    <section class="todos-shell" aria-labelledby="todos-view-title">
+                        <header class="todos-header">
+                            <div class="min-w-0">
+                                <h1 id="todos-view-title" class="todos-header-title" data-i18n="todos_title">待办与复盘</h1>
+                                <p class="todos-header-desc" data-i18n="todos_desc">自动从对话与记忆中提取待办与截止时间，一键派发给 Agent 执行并沉淀日报周报</p>
+                            </div>
+                            <div class="todos-header-right">
+                                <div class="todos-stat-strip" aria-label="Todo summary">
+                                    <span class="todos-stat-pill">
+                                        <span data-i18n="todos_tab_today">今天的待办</span>
+                                        <strong id="todos-stat-today">0</strong>
+                                    </span>
+                                    <span class="todos-stat-pill">
+                                        <span data-i18n="todos_tab_inbox">待确认</span>
+                                        <strong id="todos-stat-inbox">0</strong>
+                                    </span>
+                                    <span class="todos-stat-pill">
+                                        <span data-i18n="todos_done_section">已完成</span>
+                                        <strong id="todos-stat-done">0</strong>
+                                    </span>
+                                </div>
+                                <button id="todos-refresh-btn" type="button" onclick="refreshTodosView()" class="todos-icon-btn" title="Refresh">
+                                    <i class="fas fa-rotate-right text-xs"></i>
+                                </button>
+                            </div>
+                        </header>
+
+                        <div class="todos-body">
+                            <!-- Left Main Pane -->
+                            <div class="todos-main-pane">
+                                <!-- Tabs: 今天的待办 | 待确认 | 复盘 -->
+                                <div class="todos-tab-bar" role="tablist">
+                                    <button id="todos-tab-today" type="button" onclick="switchTodosTab('today')" class="todos-tab is-active">
+                                        <i class="fas fa-check-double text-xs"></i>
+                                        <span data-i18n="todos_tab_today">今天的待办</span>
+                                        <span id="todos-badge-today" class="hidden px-1.5 py-0.5 rounded-full text-[11px] bg-primary-500/15 text-primary-600 dark:text-primary-300">0</span>
+                                    </button>
+                                    <button id="todos-tab-inbox" type="button" onclick="switchTodosTab('inbox')" class="todos-tab">
+                                        <i class="fas fa-sparkles text-xs"></i>
+                                        <span data-i18n="todos_tab_inbox">待确认</span>
+                                        <span id="todos-badge-inbox" class="hidden px-1.5 py-0.5 rounded-full text-[11px] bg-amber-500/15 text-amber-600 dark:text-amber-300">0</span>
+                                    </button>
+                                    <button id="todos-tab-reviews" type="button" onclick="switchTodosTab('reviews')" class="todos-tab">
+                                        <i class="fas fa-calendar-check text-xs"></i>
+                                        <span data-i18n="todos_tab_reviews">复盘</span>
+                                    </button>
+                                </div>
+
+                                <!-- Quick Add Bar (Today / Inbox tabs) -->
+                                <form id="todos-quick-add" onsubmit="submitQuickTodo(event)" class="todos-quick-bar">
+                                    <input id="todo-new-title" type="text" required maxlength="200"
+                                           data-i18n-placeholder="todos_add_placeholder"
+                                           placeholder="添加一条待办，例如：整理本周订单看板…"
+                                           class="todos-input flex-1 min-w-[200px]">
+                                    <select id="todo-new-priority" class="todos-input text-xs font-medium">
+                                        <option value="p0">P0</option>
+                                        <option value="p1" selected>P1</option>
+                                        <option value="p2">P2</option>
+                                    </select>
+                                    <input id="todo-new-due" type="datetime-local" class="todos-input text-xs">
+                                    <button type="submit"
+                                            class="h-9 px-3.5 rounded-lg bg-primary-500 hover:bg-primary-600 text-white text-sm font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5">
+                                        <i class="fas fa-plus text-xs"></i>
+                                        <span data-i18n="todos_add_btn">添加</span>
+                                    </button>
+                                </form>
+
+                                <div class="todos-scroll">
+                                    <!-- Pane: Todos list (Today / Inbox) -->
+                                    <div id="todos-list-pane">
+                                        <div id="todos-empty" class="todos-empty-box hidden flex-col items-center justify-center text-center">
+                                            <div class="w-12 h-12 rounded-xl bg-primary-50 dark:bg-primary-900/20 flex items-center justify-center mb-3">
+                                                <i class="fas fa-check text-primary-500 text-base"></i>
+                                            </div>
+                                            <p id="todos-empty-text" class="text-sm text-slate-700 dark:text-slate-200 font-medium" data-i18n="todos_empty_today">今天暂无待办事项</p>
+                                            <p class="text-xs text-slate-400 dark:text-slate-500 mt-1 max-w-md" data-i18n="todos_empty_hint">在上方添加待办，或在对话中提到截止时间，系统会自动为你收集</p>
+                                        </div>
+                                        <div id="todos-list" class="space-y-2.5"></div>
+
+                                        <div id="todos-done-section" class="mt-5 pt-4 border-t border-slate-200 dark:border-white/10 hidden">
+                                            <button type="button" onclick="toggleDoneTodos()"
+                                                    class="text-xs font-medium text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 flex items-center gap-1.5 mb-2.5 cursor-pointer">
+                                                <i id="todos-done-chevron" class="fas fa-chevron-right text-[10px]"></i>
+                                                <span data-i18n="todos_done_section">已完成</span>
+                                                <span id="todos-done-count">(0)</span>
+                                            </button>
+                                            <div id="todos-done-list" class="hidden space-y-2 opacity-75"></div>
+                                        </div>
+                                    </div>
+
+                                    <!-- Pane: Full Reviews History -->
+                                    <div id="todos-reviews-pane" class="hidden">
+                                        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+                                            <div class="inline-flex items-center bg-slate-100 dark:bg-white/10 rounded-lg p-0.5 border border-slate-200 dark:border-white/10">
+                                                <button id="reviews-filter-daily" type="button" onclick="setReviewPeriodFilter('daily')"
+                                                        class="px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer bg-panel text-slate-800 dark:text-slate-100 shadow-sm"
+                                                        data-i18n="reviews_daily">日报</button>
+                                                <button id="reviews-filter-weekly" type="button" onclick="setReviewPeriodFilter('weekly')"
+                                                        class="px-3 py-1.5 rounded-md text-xs font-medium cursor-pointer text-slate-500 dark:text-slate-400"
+                                                        data-i18n="reviews_weekly">周报</button>
+                                            </div>
+                                            <button id="reviews-generate-btn" type="button" onclick="generateCurrentReview()"
+                                                    class="px-3 py-1.5 rounded-lg bg-primary-500 hover:bg-primary-600 text-white text-xs font-medium cursor-pointer transition-colors inline-flex items-center gap-1.5">
+                                                <i class="fas fa-wand-magic-sparkles text-[11px]"></i>
+                                                <span data-i18n="reviews_generate_now">立即生成复盘</span>
+                                            </button>
+                                        </div>
+                                        <div id="reviews-empty" class="todos-empty-box hidden flex-col items-center justify-center text-center">
+                                            <div class="w-12 h-12 rounded-xl bg-indigo-50 dark:bg-indigo-900/20 flex items-center justify-center mb-3">
+                                                <i class="fas fa-calendar-check text-indigo-400 text-base"></i>
+                                            </div>
+                                            <p class="text-sm text-slate-700 dark:text-slate-200 font-medium" data-i18n="reviews_empty">暂无复盘记录</p>
+                                            <p class="text-xs text-slate-400 dark:text-slate-500 mt-1 max-w-md" data-i18n="reviews_empty_hint">系统每晚 22:00 自动生成日报、周日生成周报，也可点击上方按钮立即生成</p>
+                                        </div>
+                                        <div id="reviews-list" class="space-y-3"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Right Persistent Review & Digest Sidebar (Desktop) -->
+                            <aside class="todos-side-pane" aria-label="Review digest">
+                                <div class="todos-side-head">
+                                    <div class="flex items-center gap-2">
+                                        <i class="fas fa-calendar-check text-primary-500 text-xs"></i>
+                                        <span class="text-xs font-semibold text-slate-700 dark:text-slate-200" data-i18n="todos_tab_reviews">复盘</span>
+                                    </div>
+                                    <div class="flex items-center gap-1.5">
+                                        <button type="button" onclick="generateCurrentReview()"
+                                                class="px-2.5 py-1 rounded-md bg-primary-500/10 hover:bg-primary-500/20 text-primary-600 dark:text-primary-300 text-[11px] font-medium cursor-pointer transition-colors">
+                                            <i class="fas fa-wand-magic-sparkles text-[10px] mr-1"></i><span data-i18n="reviews_generate_now">立即生成复盘</span>
+                                        </button>
+                                    </div>
+                                </div>
+                                <div class="todos-side-scroll">
+                                    <div id="todos-side-review" class="space-y-3"></div>
+                                </div>
+                                <footer class="todos-side-foot">
+                                    <span><i class="fas fa-lock text-[10px] mr-1"></i>SQLite Local</span>
+                                    <span>22:00 Daily · Sun Weekly</span>
+                                </footer>
+                            </aside>
+                        </div>
+                    </section>
+                </div>

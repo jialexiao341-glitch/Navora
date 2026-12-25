@@ -12,6 +12,7 @@
 const MENU_BUILTINS = {
     chat:      { icon: 'fa-message',          label: 'menu_chat' },
     inbox:     { icon: 'fa-inbox',            label: 'menu_inbox' },
+    todos:     { icon: 'fa-list-check',       label: 'menu_todos' },
     artifacts: { icon: 'fa-layer-group',      label: 'menu_artifacts' },
     agents:    { icon: 'fa-people-group',     label: 'menu_agents' },
     config:    { icon: 'fa-sliders',          label: 'menu_config' },
@@ -25,7 +26,7 @@ const MENU_BUILTINS = {
 
 // The built-in menu, as sidebar.html draws it before any script runs.
 const MENU_DEFAULT = [
-    { id: 'chat',    views: ['chat', 'inbox', 'artifacts'] },
+    { id: 'chat',    views: ['chat', 'inbox', 'todos', 'artifacts'] },
     { id: 'manage',  views: ['agents', 'config', 'skills', 'memory', 'knowledge', 'channels', 'tasks'] },
     { id: 'monitor', views: ['logs'] },
 ];

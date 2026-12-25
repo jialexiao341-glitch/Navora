@@ -58,12 +58,18 @@
         });
     }
 
-    // Notification click -> focus & switch session.
+    // Notification click -> focus & switch session or view.
     if (typeof api.onOpenSession === 'function') {
         api.onOpenSession(function(sessionId, agentId) {
             if (!sessionId) return;
             if (typeof navigateTo === 'function') navigateTo('chat');
             if (typeof switchSession === 'function') switchSession(sessionId, agentId);
+        });
+    }
+    if (typeof api.onOpenView === 'function') {
+        api.onOpenView(function(viewId, tab) {
+            if (!viewId) return;
+            if (typeof navigateTo === 'function') navigateTo(viewId, tab || '');
         });
     }
 

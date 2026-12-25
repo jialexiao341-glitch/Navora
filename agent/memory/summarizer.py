@@ -430,6 +430,16 @@ class MemoryFlushManager:
                 f.write(f"\n{header}\n\n{summary}\n")
             logger.info(f"[MemoryFlush] Wrote daily memory to {daily_file.name} (reason={reason}, chars={len(summary)})")
             self.last_flush_timestamp = datetime.now()
+            try:
+                from agent.todo.service import ingest_todos_from_summary
+                ingest_todos_from_summary(
+                    summary,
+                    workspace_dir=self.workspace_dir,
+                    source_type="daily_summary",
+                    source_ref=daily_file.name,
+                )
+            except Exception as _todo_err:
+                logger.debug(f"[MemoryFlush] Todo ingest skipped: {_todo_err}")
             return True
         except Exception as e:
             logger.warning(f"[MemoryFlush] Failed to write daily summary (reason={reason}): {e}")
@@ -640,6 +650,20 @@ class MemoryFlushManager:
                 self._write_dream_diary(dream_diary, user_id)
             except Exception as e:
                 logger.warning(f"[DeepDream] Failed to write dream diary: {e}")
+
+        # Extract implicit todos / deadlines discovered in recent dailies & dream diary
+        try:
+            from agent.todo.service import ingest_todos_from_summary
+            combined_text = "\n".join(part for part in (daily_content, dream_diary) if part)
+            if combined_text.strip():
+                ingest_todos_from_summary(
+                    combined_text,
+                    workspace_dir=self.workspace_dir,
+                    source_type="dreaming",
+                    source_ref=datetime.now().strftime("%Y-%m-%d"),
+                )
+        except Exception as _todo_err:
+            logger.debug(f"[DeepDream] Todo ingest skipped: {_todo_err}")
 
         logger.info("[DeepDream] ✅ Deep Dream completed successfully")
         # Mark as dreamed only after a fully successful run, so a failed

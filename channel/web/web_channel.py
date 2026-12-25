@@ -60,6 +60,9 @@ from channel.web.api.openai_compat import (  # noqa: F401
 from channel.web.api.pages import (  # noqa: F401
     AssetsHandler, ChatHandler, HealthHandler, PetHandler, RootHandler,
 )
+from channel.web.api.reviews import (  # noqa: F401
+    ReviewGenerateHandler, ReviewsHandler,
+)
 from channel.web.api.scheduler import (  # noqa: F401
     SchedulerCreateHandler, SchedulerDeleteHandler, SchedulerHandler,
     SchedulerInboxHandler, SchedulerInboxReadHandler,
@@ -81,6 +84,10 @@ from channel.web.api.skills import (  # noqa: F401
 )
 from channel.web.api.themes import (  # noqa: F401
     ThemeAssetHandler, ThemeImportHandler, ThemesHandler,
+)
+from channel.web.api.todos import (  # noqa: F401
+    TodoDeleteHandler, TodoDispatchHandler, TodoRemindersHandler,
+    TodoUpdateHandler, TodosHandler,
 )
 from channel.web.api.update import (  # noqa: F401
     UpdateCheckHandler, UpdateStartHandler, UpdateStatusHandler, VersionHandler,
@@ -187,6 +194,13 @@ URLS = (
     '/api/scheduler/create', 'SchedulerCreateHandler',
     '/api/scheduler/recipients', 'SchedulerRecipientsHandler',
     '/api/scheduler/instances', 'SchedulerInstancesHandler',
+    '/api/todos/reminders', 'TodoRemindersHandler',
+    '/api/todos/dispatch', 'TodoDispatchHandler',
+    '/api/todos/update', 'TodoUpdateHandler',
+    '/api/todos/delete', 'TodoDeleteHandler',
+    '/api/todos', 'TodosHandler',
+    '/api/reviews/generate', 'ReviewGenerateHandler',
+    '/api/reviews', 'ReviewsHandler',
     '/api/agents', 'AgentsHandler',
     '/api/agents/([^/]+)/avatar', 'AgentAvatarHandler',
     '/api/agents/([^/]+)/files/([^/]+)', 'AgentCoreFileHandler',
@@ -216,7 +230,7 @@ URLS = (
     # can ever shadow an API route above -- which is also why the
     # settings view is /settings and not /config, a path the config
     # API already owns.
-    '/(?:agents|artifacts|settings|skills|memory|knowledge|channels|scheduler|inbox|logs)'
+    '/(?:agents|artifacts|settings|skills|memory|knowledge|channels|scheduler|inbox|todos|logs)'
     '(?:/[a-z]+)?/?', 'ChatHandler',
     # A page the user put in the menu: /m/<item id>.
     '/m/[A-Za-z0-9_-]{1,40}/?', 'ChatHandler',
