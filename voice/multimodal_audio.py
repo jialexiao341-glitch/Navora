@@ -335,38 +335,92 @@ def _transcribe_with_funasr(file_path: Path) -> Optional[Dict[str, Any]]:
         return None
 
 
+def _resolve_whisper_model_size() -> str:
+    env_model = (os.environ.get("NAVORA_WHISPER_MODEL") or "").strip()
+    if env_model:
+        return env_model
+    try:
+        from config import conf
+
+        cfg_model = (conf().get("voice_to_text_model") or "").strip()
+        if cfg_model:
+            return cfg_model
+    except Exception:
+        pass
+    return "small"
+
+
+def _load_whisper_model(model_size: str) -> Any:
+    """Load faster-whisper model: prefer CUDA when runtime is available, else CPU INT8."""
+    from faster_whisper import WhisperModel
+
+    env_device = (os.environ.get("NAVORA_ASR_DEVICE") or "auto").strip().lower()
+    candidates: List[Tuple[str, str]] = []
+    if env_device == "cpu":
+        candidates = [("cpu", "int8")]
+    elif env_device == "cuda":
+        candidates = [("cuda", "float16"), ("cpu", "int8")]
+    else:
+        cuda_available = False
+        try:
+            import ctranslate2
+
+            cuda_available = ctranslate2.get_cuda_device_count() > 0
+        except Exception:
+            cuda_available = False
+        if cuda_available:
+            candidates.append(("cuda", "float16"))
+        candidates.append(("cpu", "int8"))
+
+    last_err: Optional[Exception] = None
+    for device, compute_type in candidates:
+        for local_only in (True, False):
+            try:
+                model = WhisperModel(
+                    model_size,
+                    device=device,
+                    compute_type=compute_type,
+                    local_files_only=local_only,
+                )
+                logger.info(
+                    f"[Audio] Loaded faster-whisper model={model_size} device={device} compute_type={compute_type}"
+                )
+                return model
+            except Exception as e:
+                last_err = e
+                if not local_only:
+                    logger.debug(
+                        f"[Audio] faster-whisper init failed on {device}/{compute_type}: {e}"
+                    )
+    raise last_err or RuntimeError("Failed to load faster-whisper model")
+
+
 def _transcribe_with_faster_whisper(file_path: Path) -> Optional[Dict[str, Any]]:
-    """Transcribe locally with faster-whisper (INT8 CPU, timestamped segments)."""
+    """Transcribe locally with faster-whisper (auto CUDA -> CPU INT8, timestamped segments)."""
     global _CACHED_WHISPER_MODEL
     if not file_path.is_file() or not _has_module("faster_whisper"):
         return None
     try:
-        from faster_whisper import WhisperModel
-
+        model_size = _resolve_whisper_model_size()
         with _MODEL_LOCK:
-            if _CACHED_WHISPER_MODEL is None:
-                model_size = os.environ.get("NAVORA_WHISPER_MODEL", "small")
-                device = os.environ.get("NAVORA_ASR_DEVICE", "cpu")
-                compute_type = "int8" if device == "cpu" else "float16"
+            if (
+                _CACHED_WHISPER_MODEL is None
+                or getattr(_CACHED_WHISPER_MODEL, "_navora_model_size", None) != model_size
+            ):
+                _CACHED_WHISPER_MODEL = _load_whisper_model(model_size)
                 try:
-                    _CACHED_WHISPER_MODEL = WhisperModel(
-                        model_size,
-                        device=device,
-                        compute_type=compute_type,
-                        local_files_only=True,
-                    )
+                    setattr(_CACHED_WHISPER_MODEL, "_navora_model_size", model_size)
                 except Exception:
-                    _CACHED_WHISPER_MODEL = WhisperModel(
-                        model_size,
-                        device=device,
-                        compute_type=compute_type,
-                    )
+                    pass
             model = _CACHED_WHISPER_MODEL
 
         raw_segments, _info = model.transcribe(
             str(file_path),
             vad_filter=True,
-            initial_prompt="以下是普通话简体中文录音。",
+            initial_prompt=(
+                "以下是普通话简体中文录音，可能包含待办事项、记忆图谱、复盘、定时任务、"
+                "数据源、飞书、Notion、GitHub、DeepSeek、Navora 等词汇。"
+            ),
         )
         segs: List[AudioSegment] = []
         texts: List[str] = []
