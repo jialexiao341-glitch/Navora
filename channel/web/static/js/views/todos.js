@@ -53,7 +53,7 @@ function _updateTodoBadges(counts) {
 }
 
 function switchTodosTab(tab) {
-    const allowed = ['today', 'inbox', 'reviews', 'sources'];
+    const allowed = ['today', 'inbox', 'reviews', 'sources', 'work'];
     const target = allowed.indexOf(tab) !== -1 ? tab : 'today';
     todosActiveTab = target;
     routeNoteTab('todos', target);
@@ -68,15 +68,20 @@ function switchTodosTab(tab) {
     const listPane = document.getElementById('todos-list-pane');
     const reviewsPane = document.getElementById('todos-reviews-pane');
     const sourcesPane = document.getElementById('todos-sources-pane');
+    const workPane = document.getElementById('todos-work-pane');
     const isList = target === 'today' || target === 'inbox';
     if (quickAdd) quickAdd.classList.toggle('hidden', !isList);
     if (listPane) listPane.classList.toggle('hidden', !isList);
     if (reviewsPane) reviewsPane.classList.toggle('hidden', target !== 'reviews');
     if (sourcesPane) sourcesPane.classList.toggle('hidden', target !== 'sources');
+    if (workPane) workPane.classList.toggle('hidden', target !== 'work');
 
     if (target === 'reviews') loadReviewsList();
     else if (target === 'sources') {
         loadConnectorsView();
+        loadSideReviewPreview();
+    } else if (target === 'work') {
+        loadWorkView();
         loadSideReviewPreview();
     } else {
         loadTodosList(target);
@@ -97,6 +102,7 @@ function refreshTodosView() {
     }
     if (todosActiveTab === 'reviews') loadReviewsList();
     else if (todosActiveTab === 'sources') loadConnectorsView();
+    else if (todosActiveTab === 'work') loadWorkView();
     else {
         loadTodosList(todosActiveTab);
         loadSideReviewPreview();
@@ -133,6 +139,9 @@ function _renderTodoCard(item) {
                 `<button type="button" onclick="navigateTo('artifacts')" class="px-2.5 py-1 rounded-lg text-xs font-medium border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer inline-flex items-center gap-1"><i class="fas fa-layer-group text-[10px]"></i>${escapeHtml(t('todos_open_artifacts'))}</button>`
             );
         } else {
+            actions.push(
+                `<button type="button" onclick="launchWorkFromTodo('${escapeHtml(item.id)}')" title="${escapeHtml(t('work_start_hint'))}" class="todos-btn-anim px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-500 hover:bg-indigo-600 text-white cursor-pointer inline-flex items-center gap-1"><i class="fas fa-gears text-[10px]"></i>Work</button>`
+            );
             actions.push(
                 `<button type="button" onclick="dispatchTodoToWork('${escapeHtml(item.id)}')" title="${escapeHtml(t('todos_dispatch_tip'))}" class="todos-btn-anim px-2.5 py-1 rounded-lg text-xs font-medium bg-primary-500 hover:bg-primary-600 text-white cursor-pointer inline-flex items-center gap-1"><i class="fas fa-paper-plane text-[10px]"></i>${escapeHtml(t('todos_dispatch_btn'))}</button>`
             );
@@ -474,6 +483,156 @@ function generateCurrentReview(triggerBtn) {
 }
 
 let todoReminderPollStarted = false;
+let workPollTimer = null;
+
+function _renderWorkWorkerCard(w) {
+    const isMaker = w.role === 'maker';
+    const pct = Math.max(0, Math.min(100, Number(w.progress_pct || 0)));
+    const barColor = w.status === 'failed'
+        ? 'bg-rose-500'
+        : w.status === 'done'
+            ? 'bg-emerald-500'
+            : isMaker ? 'bg-primary-500' : 'bg-indigo-500';
+    const roleLabel = isMaker ? 'Maker · 执行交付' : 'Checker · 独立核对';
+    return `
+        <div class="p-3 rounded-lg border border-slate-200 dark:border-white/10 bg-canvas/60 space-y-2">
+            <div class="flex items-center justify-between gap-2 text-xs">
+                <span class="font-semibold text-slate-700 dark:text-slate-200">${escapeHtml(roleLabel)}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] font-mono bg-slate-200/70 dark:bg-white/10 text-slate-600 dark:text-slate-300">${escapeHtml(w.engine)}</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-slate-200 dark:bg-white/10 overflow-hidden">
+                <div class="h-full ${barColor} transition-all duration-300" style="width:${pct}%"></div>
+            </div>
+            <div class="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <span class="truncate">${escapeHtml(w.output_summary || w.progress_label || w.status)}</span>
+                <span class="font-mono shrink-0">${pct}%</span>
+            </div>
+        </div>
+    `;
+}
+
+function _renderWorkRunCard(run) {
+    const statusCls = run.status === 'completed'
+        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+        : run.status === 'failed'
+            ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+            : 'bg-primary-500/15 text-primary-600 dark:text-primary-300';
+    const workers = Array.isArray(run.workers) ? run.workers : [];
+    const artifacts = Array.isArray(run.artifacts) ? run.artifacts : [];
+    const artHtml = artifacts.map(a =>
+        `<a href="${escapeHtml(a.url)}" target="_blank" rel="noopener" class="todos-btn-anim inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary-500/10 text-primary-600 dark:text-primary-300 text-xs font-medium hover:bg-primary-500/20"><i class="fas fa-arrow-up-right-from-square text-[10px]"></i>${escapeHtml(t('work_preview_html'))}</a>`
+    ).join('');
+    return `
+        <article class="todos-fade-in p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-panel space-y-3">
+            <header class="flex flex-wrap items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(run.title)}</span>
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${statusCls}">${escapeHtml(run.status)}</span>
+                </div>
+                <div class="flex items-center gap-2">${artHtml}</div>
+            </header>
+            <div class="grid md:grid-cols-2 gap-3">
+                ${workers.map(_renderWorkWorkerCard).join('')}
+            </div>
+            ${run.verification_summary ? `<p class="text-xs text-emerald-600 dark:text-emerald-400 flex items-center gap-1.5"><i class="fas fa-shield-check text-[11px]"></i><span>${escapeHtml(run.verification_summary)}</span></p>` : ''}
+        </article>
+    `;
+}
+
+function loadWorkView() {
+    const strip = document.getElementById('work-engines-strip');
+    const mcpHint = document.getElementById('work-mcp-hint');
+    if (strip) {
+        fetch('/api/work/engines')
+            .then(r => r.json())
+            .then(data => {
+                if (!data || data.status !== 'success') return;
+                strip.innerHTML = (data.engines || []).map(e => `
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/10 ${e.available ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400 opacity-65'}">
+                        <span class="w-2 h-2 rounded-full ${e.available ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+                        <span>${escapeHtml(e.label)}</span>
+                    </span>
+                `).join('');
+                if (mcpHint && data.mcp_command) {
+                    mcpHint.textContent = 'MCP: ' + data.mcp_command;
+                }
+            })
+            .catch(() => {});
+    }
+
+    const listEl = document.getElementById('work-runs-list');
+    const emptyEl = document.getElementById('work-runs-empty');
+    if (!listEl) return;
+
+    fetch('/api/work/runs?limit=20')
+        .then(r => r.json())
+        .then(data => {
+            const runs = (data && data.status === 'success' && Array.isArray(data.runs)) ? data.runs : [];
+            if (!runs.length) {
+                listEl.innerHTML = '';
+                if (emptyEl) { emptyEl.classList.remove('hidden'); emptyEl.classList.add('flex'); }
+            } else {
+                if (emptyEl) { emptyEl.classList.add('hidden'); emptyEl.classList.remove('flex'); }
+                listEl.innerHTML = runs.map(_renderWorkRunCard).join('');
+            }
+            const hasActive = runs.some(r => r.status === 'queued' || r.status === 'running' || r.status === 'verifying');
+            if (workPollTimer) { clearTimeout(workPollTimer); workPollTimer = null; }
+            if (hasActive && todosActiveTab === 'work') {
+                workPollTimer = setTimeout(loadWorkView, 1500);
+            }
+        })
+        .catch(() => {});
+}
+
+function submitWorkRun(event) {
+    event.preventDefault();
+    const titleEl = document.getElementById('work-title');
+    const modeEl = document.getElementById('work-mode');
+    const promptEl = document.getElementById('work-prompt');
+    const attEl = document.getElementById('work-attachment');
+    const btn = document.getElementById('work-start-btn');
+    const title = titleEl ? titleEl.value.trim() : '';
+    if (!title) return;
+    if (btn) btn.disabled = true;
+
+    const attachments = attEl && attEl.value.trim() ? [attEl.value.trim()] : [];
+    fetch('/api/work/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            title: title,
+            prompt: promptEl ? promptEl.value.trim() : '',
+            mode: modeEl ? modeEl.value : 'maker_checker',
+            attachments: attachments,
+        }),
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.status === 'success') {
+                if (titleEl) titleEl.value = '';
+                if (promptEl) promptEl.value = '';
+                if (attEl) attEl.value = '';
+                loadWorkView();
+            }
+        })
+        .catch(() => {})
+        .finally(() => { if (btn) btn.disabled = false; });
+}
+
+function launchWorkFromTodo(todoId) {
+    fetch('/api/work/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ todo_id: todoId, mode: 'maker_checker' }),
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.status === 'success') {
+                switchTodosTab('work');
+            }
+        })
+        .catch(() => {});
+}
 
 function onConnectorTypeChange() {
     const typeEl = document.getElementById('conn-type');

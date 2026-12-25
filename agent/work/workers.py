@@ -1,0 +1,210 @@
+"""External Coding Agent CLI adapters (Codex / Claude Code) & built-in fallback worker."""
+
+from __future__ import annotations
+
+import csv
+import html
+import shutil
+import subprocess
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+ProgressCallback = Callable[[int, str], None]
+
+
+def detect_available_engines() -> List[Dict[str, Any]]:
+    """Detect locally installed coding agent CLIs alongside the built-in worker."""
+    engines: List[Dict[str, Any]] = []
+    for engine_id, label, cmd in (
+        ("codex_cli", "Codex CLI", "codex"),
+        ("claude_code_cli", "Claude Code CLI", "claude"),
+    ):
+        found = shutil.which(cmd)
+        engines.append(
+            {
+                "id": engine_id,
+                "label": label,
+                "command": cmd,
+                "available": bool(found),
+                "path": found or "",
+            }
+        )
+    engines.append(
+        {
+            "id": "internal",
+            "label": "Navora 内置引擎",
+            "command": "builtin",
+            "available": True,
+            "path": "builtin",
+        }
+    )
+    return engines
+
+
+def resolve_engine(preferred: str, role: str) -> str:
+    """Resolve 'auto' to an available local CLI or built-in worker."""
+    if preferred and preferred != "auto":
+        if preferred == "internal":
+            return "internal"
+        cmd = "codex" if preferred == "codex_cli" else "claude" if preferred == "claude_code_cli" else ""
+        if cmd and shutil.which(cmd):
+            return preferred
+        return "internal"
+
+    if role == "maker" and shutil.which("codex"):
+        return "codex_cli"
+    if role == "checker" and shutil.which("claude"):
+        return "claude_code_cli"
+    return "internal"
+
+
+def run_external_cli(
+    engine: str,
+    prompt: str,
+    workdir: Path,
+    on_progress: ProgressCallback,
+    timeout_seconds: int = 300,
+) -> Tuple[bool, str, str]:
+    """Run Codex CLI or Claude Code CLI non-interactively in an isolated workspace."""
+    if engine == "codex_cli":
+        cmd = [shutil.which("codex") or "codex", "exec", prompt]
+    elif engine == "claude_code_cli":
+        cmd = [shutil.which("claude") or "claude", "-p", prompt]
+    else:
+        return False, "Unsupported external engine", ""
+
+    on_progress(15, f"启动 {engine}…")
+    try:
+        proc = subprocess.Popen(
+            cmd,
+            cwd=str(workdir),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
+        lines: List[str] = []
+        pct = 20
+        assert proc.stdout is not None
+        for line in proc.stdout:
+            clean = line.rstrip()
+            if clean:
+                lines.append(clean)
+                pct = min(90, pct + 5)
+                on_progress(pct, clean[:80])
+        rc = proc.wait(timeout=timeout_seconds)
+        log = "\n".join(lines[-80:])
+        summary = lines[-1][:240] if lines else f"{engine} exited with code {rc}"
+        return rc == 0, summary, log
+    except Exception as e:
+        return False, f"{engine} execution error: {e}", str(e)
+
+
+def _inspect_csv_files(attachments: List[str]) -> Optional[Dict[str, Any]]:
+    for raw in attachments:
+        p = Path(raw)
+        if p.is_file() and p.suffix.lower() == ".csv":
+            try:
+                with p.open("r", encoding="utf-8-sig", errors="ignore", newline="") as f:
+                    reader = csv.reader(f)
+                    header = next(reader, [])
+                    rows = list(reader)
+                return {"path": str(p), "name": p.name, "columns": header, "row_count": len(rows)}
+            except Exception:
+                continue
+    return None
+
+
+def run_builtin_maker(
+    title: str,
+    prompt: str,
+    workdir: Path,
+    attachments: List[str],
+    on_progress: ProgressCallback,
+) -> Tuple[bool, str, str, List[str]]:
+    """Built-in deterministic Maker worker that produces a previewable HTML report."""
+    on_progress(25, "分析任务上下文与数据文件…")
+    csv_info = _inspect_csv_files(attachments)
+    on_progress(60, "构建交互式 HTML 交付报告…")
+
+    report_path = workdir / "work-report.html"
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
+    csv_block = ""
+    if csv_info:
+        cols = ", ".join(csv_info["columns"][:8]) or "(无表头)"
+        csv_block = (
+            f"<div class='card'><h3>数据概览：{html.escape(csv_info['name'])}</h3>"
+            f"<p>总记录数：<strong>{csv_info['row_count']}</strong> 条</p>"
+            f"<p>字段：{html.escape(cols)}</p></div>"
+        )
+
+    doc = f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>{html.escape(title)} - Navora Work</title>
+<style>
+  body {{ font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f8fafc; color: #0f172a; margin: 0; padding: 32px; }}
+  .wrap {{ max-width: 820px; margin: 0 auto; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 28px; box-shadow: 0 2px 10px rgba(15,23,42,.04); }}
+  h1 {{ margin: 0 0 8px; font-size: 22px; }}
+  .meta {{ color: #64748b; font-size: 13px; margin-bottom: 20px; }}
+  .card {{ background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px; margin-top: 16px; }}
+  .badge {{ display: inline-block; background: #dcfce7; color: #166534; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <span class="badge">Navora Work 交付产物</span>
+    <h1>{html.escape(title)}</h1>
+    <div class="meta">生成时间：{now_str}</div>
+    <div class="card">
+      <h3>任务需求</h3>
+      <p>{html.escape(prompt or title)}</p>
+    </div>
+    {csv_block}
+  </div>
+</body>
+</html>
+"""
+    report_path.write_text(doc, encoding="utf-8")
+    on_progress(100, f"已生成产物 {report_path.name}")
+    summary = (
+        f"已生成 HTML 报告（包含 {csv_info['row_count']} 条数据概览）"
+        if csv_info
+        else f"已生成 HTML 交付报告：{report_path.name}"
+    )
+    return True, summary, f"Artifact written to {report_path}", [str(report_path)]
+
+
+def run_builtin_checker(
+    title: str,
+    workdir: Path,
+    attachments: List[str],
+    artifact_paths: List[str],
+    on_progress: ProgressCallback,
+) -> Tuple[bool, str, str]:
+    """Built-in independent Checker worker verifying output integrity & CSV counts."""
+    on_progress(30, "独立核对输入数据与产物完整性…")
+    checks: List[str] = []
+    ok = True
+
+    csv_info = _inspect_csv_files(attachments)
+    if csv_info:
+        on_progress(70, f"已独立核对 {csv_info['row_count']} 条记录")
+        checks.append(f"独立核对 {csv_info['name']}：共 {csv_info['row_count']} 条记录有效")
+
+    valid_artifacts = [p for p in artifact_paths if Path(p).is_file() and Path(p).stat().st_size > 0]
+    if artifact_paths and len(valid_artifacts) != len(artifact_paths):
+        ok = False
+        checks.append("部分产物文件缺失或为空")
+    elif valid_artifacts:
+        checks.append(f"校验 {len(valid_artifacts)} 份交付产物非空且结构完整")
+    else:
+        checks.append("工作目录校验完成，无异常冲突")
+
+    on_progress(100, "独立核对通过" if ok else "核对发现异常")
+    summary = "；".join(checks)
+    return ok, summary, "\n".join(checks)

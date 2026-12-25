@@ -47,7 +47,7 @@ const ROUTE_TABS = {
     memory:    ['files', 'dreams', 'graph'],
     tasks:     ['tasks', 'records'],
     knowledge: ['docs', 'graph'],
-    todos:     ['today', 'inbox', 'reviews', 'sources'],
+    todos:     ['today', 'inbox', 'reviews', 'sources', 'work'],
 };
 
 // The tab a view opens on when the route does not name one. It is left out of

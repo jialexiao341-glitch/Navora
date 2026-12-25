@@ -329,7 +329,7 @@ flowchart TD
 | **P0** | **Sprint 1：主动闭环 MVP** | 独立 Todo 待办引擎、对话/Deep Dream 自动提 DDL、Electron 原生系统弹窗提醒、每晚 22:00 日报 / 周日周报自动复盘、待办一键派发内部 Agent 并跳转产物预览 | **5–7 人日**<br>（1–1.5 周） | **M1**：无需外部 SaaS，单靠 Navora 现有对话即可跑通主动闭环 | ✅ 已完成 |
 | **P0** | **Sprint 2：多源被动采集** | `agent/connectors/` 框架、`raw_events` / `sync_cursors`、首批 3 个高频数据源（本地文档目录 / GitHub Issues & PR / 通用 IMAP 邮箱）、本地规则噪声预过滤与前端「数据源」面板 | **6–8 人日**<br>（约 1.5 周） | **M2**：后台静默增量采集日常数字足迹 | ✅ 已完成 |
 | **P0** | **Sprint 3：全源 Dreaming 与图谱** | 每 2 小时全源 Dreaming、SQLite 双时态实体关系表（`mem_entities` / `mem_relations` / `dream_runs`）、6 大分类记忆视图 + 整理摘要卡 + 交互式关系图谱与原文溯源 | **7–9 人日**<br>（1.5–2 周） | **M3**：真正实现“未开口，已着手”记忆与提醒体验 | ✅ 已完成 |
-| **P1** | **Sprint 4：「Work」外部编排** | `agent/work/` 编排器、`git worktree` 隔离、外部 Coding Agent（Codex / Claude Code CLI / ACP）、Maker + Checker 双路核对进度看板、Navora Local MCP Server | **7–10 人日**<br>（1.5–2 周） | **M4**：一键派发双路协同交付与交叉核对 | ⏳ 待开始 |
+| **P1** | **Sprint 4：「Work」外部编排** | `agent/work/` 编排器、独立工作目录隔离、外部 Coding Agent（Codex / Claude Code CLI 探测与适配 + 内置降级引擎）、Maker + Checker 双路核对进度看板、Navora Local MCP Server | **7–10 人日**<br>（1.5–2 周） | **M4**：一键派发双路协同交付与交叉核对 | ✅ 已完成 |
 | **P2** | **Sprint 5：原生音频与交互打磨** | 录音目录监听、VAD 切片、`voice/multimodal_audio.py` 原生音频多模态接口、灵感自动归档与波形回听、侧边栏高频主视图收拢、（按需）macOS 打包适配 | **6–9 人日**<br>（1.5–2 周） | **M5**：完整对标视频全部核心体验 | ⏳ 待开始 |
 
 ### 8.1 P0（Sprint 1）细分任务清单（已完成，2026-12-25 验收通过）
@@ -379,6 +379,16 @@ flowchart TD
 - [x] **S3-4 Memory Graph Web API 与前端「记忆图谱」视图**：新增 [`channel/web/api/memory_graph.py`](../../channel/web/api/memory_graph.py)（`/api/memory/graph`、`/api/memory/dream/run`、`/api/memory/entity`、`/api/memory/graph/query`），并在 [`memory.html`](../../channel/web/templates/views/memory.html) / [`memory.js`](../../channel/web/static/js/views/memory.js) 新增 `/memory/graph` 视图（Dreaming 摘要卡 + 6 分类筛选 + 交互式关系图谱 + 双时态关系溯源）
 - [x] **S3-5 自动化测试与验收**：
   - Python 单元测试（[`tests/test_memory_graph.py`](../../tests/test_memory_graph.py) + Sprint 1/2 回归）：`12/12 OK`
+  - 路由契约检查（`tests/test_web_console_routing.py` + `check-router.mjs`）：`12/12 + all scenarios pass`
+  - Web 前端 Node 测试（`node --test tests/web_*.test.cjs`）：`86/86 pass`
+
+### 8.4 P1（Sprint 4）细分任务清单（已完成，2026-12-25 验收通过）
+
+- [x] **S4-1 Work 存储、引擎探测与编排器**：新建 `agent/work/`（[`store.py`](../../agent/work/store.py)、[`workers.py`](../../agent/work/workers.py)、[`orchestrator.py`](../../agent/work/orchestrator.py)），支持独立工作目录隔离、本机 `codex` / `claude` CLI 自动探测与非交互适配，以及内置 Maker（HTML 报告/CSV 概览生成）+ Checker（独立数据与产物完整性核对）平滑降级引擎
+- [x] **S4-2 Navora Local MCP Server**：新建 [`agent/mcp_server/local_memory_server.py`](../../agent/mcp_server/local_memory_server.py)（JSON-RPC 2.0 over stdio），对外暴露 `query_memory_graph`、`list_todos`、`search_raw_events`、`get_latest_review` 4 个只读工具，供外部 Coding Agent 按需读取本地个人记忆
+- [x] **S4-3 Work Web API 与双栏实时进度看板**：新增 [`channel/web/api/work.py`](../../channel/web/api/work.py)（`/api/work/engines`、`/api/work/runs`、`/api/work/start`），并在 `/todos/work` 新增 Work 看板（引擎状态条、MCP 命令提示、Maker + Checker 双栏进度条、待办一键派发 Work、HTML 产物直达预览）
+- [x] **S4-4 自动化测试与验收**：
+  - Python 单元测试（[`tests/test_work_and_mcp.py`](../../tests/test_work_and_mcp.py) + Sprint 1–3 回归）：`15/15 OK`
   - 路由契约检查（`tests/test_web_console_routing.py` + `check-router.mjs`）：`12/12 + all scenarios pass`
   - Web 前端 Node 测试（`node --test tests/web_*.test.cjs`）：`86/86 pass`
 
