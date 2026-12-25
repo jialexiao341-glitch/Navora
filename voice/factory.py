@@ -80,4 +80,8 @@ def create_voice(voice_type):
         from voice.cowagent.cowagent_voice import CowAgentVoice
 
         return CowAgentVoice()
+    elif voice_type in ("faster_whisper", "local_whisper", "local"):
+        from voice.whisper_local.local_voice import LocalWhisperVoice
+
+        return LocalWhisperVoice()
     raise RuntimeError

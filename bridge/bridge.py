@@ -130,6 +130,13 @@ class Bridge(object):
         ):
             if has(key):
                 return provider
+        try:
+            import importlib.util
+
+            if importlib.util.find_spec("faster_whisper") or importlib.util.find_spec("funasr"):
+                return "faster_whisper"
+        except Exception:
+            pass
         return "openai"
 
     # 模型对应的接口
