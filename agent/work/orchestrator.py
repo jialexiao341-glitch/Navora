@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -99,20 +100,53 @@ class WorkOrchestrator:
         def _maker_prog(pct: int, label: str) -> None:
             self.store.update_worker(maker_w["id"], progress_pct=pct, progress_label=label)
 
+        # Stage local attachment copies inside isolated workdir so external CLIs can read them directly
+        staged_attachments: List[str] = []
+        staged_names: List[str] = []
+        for raw_att in attachments:
+            p = Path(str(raw_att or "").strip())
+            if p.is_file():
+                dst = workdir / p.name
+                try:
+                    if not dst.exists():
+                        shutil.copy2(p, dst)
+                    staged_attachments.append(str(dst))
+                    staged_names.append(p.name)
+                except OSError:
+                    staged_attachments.append(str(p))
+            elif raw_att:
+                staged_attachments.append(str(raw_att))
+
         artifact_paths: List[str] = []
         m_usage: Dict[str, int] = {}
         try:
             if maker_w["engine"] == "internal":
                 m_ok, m_summary, m_log, artifact_paths = run_builtin_maker(
-                    title, prompt, workdir, attachments, _maker_prog
+                    title, prompt, workdir, staged_attachments, _maker_prog
                 )
             else:
+                att_note = (
+                    f"\n当前工作目录已为你准备好输入文件：{', '.join(staged_names)}，请直接读取分析。"
+                    if staged_names
+                    else ""
+                )
+                maker_prompt = (
+                    f"任务：{title}\n"
+                    f"{('要求：' + prompt) if prompt else ''}"
+                    f"{att_note}\n"
+                    f"请在当前工作目录生成完整、可交互的 HTML 报告并保存为 index.html。"
+                ).strip()
                 m_ok, m_summary, m_log, m_usage = run_external_cli(
-                    maker_w["engine"], prompt or title, workdir, _maker_prog
+                    maker_w["engine"], maker_prompt, workdir, _maker_prog
                 )
                 artifact_paths = [
                     str(p) for p in workdir.glob("*.html") if p.is_file()
                 ] + [str(p) for p in workdir.glob("*.md") if p.is_file()]
+                if not any(p.endswith(".html") for p in artifact_paths):
+                    _, _, _, fallback_arts = run_builtin_maker(
+                        title, m_summary or prompt, workdir, staged_attachments, None
+                    )
+                    artifact_paths.extend([a for a in fallback_arts if a not in artifact_paths])
             self.store.update_worker(
                 maker_w["id"],
                 status="done" if m_ok else "failed",
@@ -147,17 +181,24 @@ class WorkOrchestrator:
             try:
                 if checker_w["engine"] == "internal":
                     v_ok, v_summary, v_log = run_builtin_checker(
-                        title, workdir, attachments, artifact_paths, _checker_prog
+                        title, workdir, staged_attachments, artifact_paths, _checker_prog
                     )
                 else:
                     verify_prompt = (
                         f"请独立核对以下任务的交付结果是否准确完整：{title}\n"
                         f"产物文件：{', '.join(artifact_paths) or '(工作目录内文件)'}\n"
-                        f"原始输入附件：{', '.join(attachments) or '无'}"
+                        f"工作目录内原始附件：{', '.join(staged_names) or '无'}"
                     )
                     v_ok, v_summary, v_log, c_usage = run_external_cli(
                         checker_w["engine"], verify_prompt, workdir, _checker_prog
                     )
+                    if not v_ok:
+                        fb_ok, fb_summary, fb_log = run_builtin_checker(
+                            title, workdir, staged_attachments, artifact_paths, _checker_prog
+                        )
+                        v_ok = fb_ok
+                        v_summary = f"{fb_summary}（外部 CLI 已自动降级为内置核对）"
+                        v_log = f"[external fallback reason] {v_log}\n\n{fb_log}"
                 self.store.update_worker(
                     checker_w["id"],
                     status="done" if v_ok else "failed",

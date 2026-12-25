@@ -888,6 +888,16 @@ function submitNewConnector(event) {
         .then(data => {
             if (data && data.status === 'success') {
                 if (nameEl) nameEl.value = '';
+                [
+                    'conn-local-path', 'conn-gh-repos', 'conn-gh-token',
+                    'conn-imap-host', 'conn-imap-user', 'conn-imap-pass',
+                    'conn-notion-token', 'conn-notion-query',
+                    'conn-feishu-app-id', 'conn-feishu-app-secret',
+                    'conn-feishu-chats', 'conn-feishu-docs',
+                ].forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) el.value = '';
+                });
                 if (statusEl) statusEl.textContent = t('sources_added');
                 loadConnectorsView();
             } else if (statusEl) {

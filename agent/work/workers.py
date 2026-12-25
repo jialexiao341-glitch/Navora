@@ -129,6 +129,28 @@ def _find_antigravity_desktop() -> str:
     return ""
 
 
+def _is_gemini_cli_authenticated() -> bool:
+    """Return True if Gemini CLI has an API key or configured auth in ~/.gemini."""
+    if any(os.environ.get(k) for k in ("GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_GENAI_USE_VERTEXAI", "GOOGLE_GENAI_USE_GCA")):
+        return True
+    gemini_dir = Path.home() / ".gemini"
+    if (gemini_dir / "oauth_creds.json").is_file():
+        return True
+    settings_path = gemini_dir / "settings.json"
+    if settings_path.is_file():
+        try:
+            data = json.loads(settings_path.read_text(encoding="utf-8", errors="ignore"))
+            if isinstance(data, dict):
+                if data.get("selectedAuthType"):
+                    return True
+                sec = data.get("security") or {}
+                if isinstance(sec, dict) and (sec.get("auth") or {}).get("selectedType"):
+                    return True
+        except Exception:
+            pass
+    return False
+
+
 def detect_available_engines() -> List[Dict[str, Any]]:
     """Detect locally installed Antigravity (agy) & Gemini CLI alongside built-in engine."""
     engines: List[Dict[str, Any]] = []
@@ -147,12 +169,14 @@ def detect_available_engines() -> List[Dict[str, Any]]:
     )
 
     gemini_cli = shutil.which("gemini")
+    gemini_authed = bool(gemini_cli) and _is_gemini_cli_authenticated()
     engines.append(
         {
             "id": "gemini_cli",
-            "label": "Gemini CLI",
+            "label": "Gemini CLI" if (gemini_authed or not gemini_cli) else "Gemini CLI (待登录)",
             "command": "gemini",
-            "available": bool(gemini_cli),
+            "available": gemini_authed,
+            "desktop_installed": bool(gemini_cli) and not gemini_authed,
             "path": gemini_cli or "",
         }
     )
