@@ -30,6 +30,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from common.log import logger
+
 AUDIO_EXTENSIONS = (".wav", ".mp3", ".m4a", ".ogg", ".flac", ".webm")
 AUDIO_MODES = ("local", "cloud_gemini", "waveform_only")
 
@@ -346,12 +348,26 @@ def _transcribe_with_faster_whisper(file_path: Path) -> Optional[Dict[str, Any]]
                 model_size = os.environ.get("NAVORA_WHISPER_MODEL", "small")
                 device = os.environ.get("NAVORA_ASR_DEVICE", "cpu")
                 compute_type = "int8" if device == "cpu" else "float16"
-                _CACHED_WHISPER_MODEL = WhisperModel(
-                    model_size, device=device, compute_type=compute_type
-                )
+                try:
+                    _CACHED_WHISPER_MODEL = WhisperModel(
+                        model_size,
+                        device=device,
+                        compute_type=compute_type,
+                        local_files_only=True,
+                    )
+                except Exception:
+                    _CACHED_WHISPER_MODEL = WhisperModel(
+                        model_size,
+                        device=device,
+                        compute_type=compute_type,
+                    )
             model = _CACHED_WHISPER_MODEL
 
-        raw_segments, _info = model.transcribe(str(file_path), vad_filter=True)
+        raw_segments, _info = model.transcribe(
+            str(file_path),
+            vad_filter=True,
+            initial_prompt="以下是普通话简体中文录音。",
+        )
         segs: List[AudioSegment] = []
         texts: List[str] = []
         for s in raw_segments:
@@ -376,7 +392,8 @@ def _transcribe_with_faster_whisper(file_path: Path) -> Optional[Dict[str, Any]]
             "tone_tag": detect_tone_tag("\n".join(texts)),
             "provider": "local_faster_whisper",
         }
-    except Exception:
+    except Exception as e:
+        logger.warning(f"[Audio] faster-whisper transcription failed: {e}")
         return None
 
 
