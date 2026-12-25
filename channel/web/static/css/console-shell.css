@@ -1,0 +1,232 @@
+/* Unified tight-frame shell & Todos-style workbench layout across all views.
+   Every main console view shares the exact same outer gap, 1px border, radius,
+   surface, and fixed-header + scrollable-body structure. */
+
+:root {
+    --console-shell-gap: 6px;
+    --console-shell-radius: 12px;
+    --console-shell-line: rgb(var(--cw-slate-200));
+    --console-shell-line-strong: rgb(var(--cw-slate-300));
+    --console-shell-ink: rgb(var(--cw-slate-900));
+    --console-shell-muted: rgb(var(--cw-slate-500));
+    --console-shell-surface: rgb(var(--cw-panel) / var(--cw-glass-alpha));
+    --console-shell-subtle: rgb(var(--cw-slate-50) / .85);
+    --console-shell-tint: rgb(var(--cw-primary-400) / .09);
+    --console-shell-shadow: 0 2px 10px rgb(32 59 91 / .04);
+}
+
+.dark {
+    --console-shell-line: rgb(255 255 255 / .10);
+    --console-shell-line-strong: rgb(255 255 255 / .18);
+    --console-shell-ink: rgb(var(--cw-slate-100));
+    --console-shell-muted: rgb(var(--cw-slate-400));
+    --console-shell-subtle: rgb(255 255 255 / .03);
+    --console-shell-tint: rgb(var(--cw-primary-400) / .18);
+    --console-shell-shadow: none;
+}
+
+/* ── Unified outer view frame (matches Chat's tight border gap) ───────── */
+#view-todos,
+#view-inbox,
+#view-memory,
+#view-tasks,
+#view-config,
+#view-skills,
+#view-channels,
+#view-logs,
+#view-knowledge,
+#view-agents,
+#view-artifacts {
+    min-height: 0;
+    padding: var(--console-shell-gap);
+}
+
+/* Keep todos / inbox / artifacts shells aligned to the exact same radius & border */
+.todos-shell,
+.inbox-shell,
+.art-shell,
+.console-shell {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+    overflow: hidden;
+    border: 1px solid var(--console-shell-line);
+    border-radius: var(--console-shell-radius);
+    background: var(--console-shell-surface);
+    color: var(--console-shell-ink);
+    box-shadow: var(--console-shell-shadow);
+}
+
+.art-shell {
+    flex-direction: row;
+}
+
+.console-shell-row {
+    flex-direction: row;
+}
+
+.console-shell-pane {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    min-width: 0;
+}
+
+.console-shell-pane.hidden {
+    display: none;
+}
+
+/* Default light palette uses crisp #fff surface and #e2e8f0 border, matching Chat */
+html[data-default-palette]:not(.dark) .todos-shell,
+html[data-default-palette]:not(.dark) .inbox-shell,
+html[data-default-palette]:not(.dark) .art-shell,
+html[data-default-palette]:not(.dark) .console-shell {
+    border-color: #e2e8f0;
+    background: #fff;
+}
+
+/* ── Todos-style Workbench Header / Tab Bar / Body ────────────────────── */
+.console-shell-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--console-shell-line);
+    flex-shrink: 0;
+    flex-wrap: wrap;
+}
+
+.console-shell-title {
+    font-size: 1.08rem;
+    font-weight: 650;
+    line-height: 1.3;
+    color: var(--console-shell-ink);
+}
+
+.console-shell-desc {
+    font-size: .78rem;
+    color: var(--console-shell-muted);
+    margin-top: 2px;
+}
+
+.console-shell-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.console-shell-tabs {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 10px 18px;
+    border-bottom: 1px solid var(--console-shell-line);
+    background: var(--console-shell-subtle);
+    flex-shrink: 0;
+    overflow-x: auto;
+}
+
+.console-tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    font-size: .8rem;
+    font-weight: 550;
+    color: var(--console-shell-muted);
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background .15s, color .15s, border-color .15s, box-shadow .15s;
+}
+
+.console-tab:hover {
+    color: var(--console-shell-ink);
+    background: rgb(var(--cw-slate-200) / .35);
+}
+
+.dark .console-tab:hover {
+    background: rgb(255 255 255 / .06);
+}
+
+.console-tab.active {
+    background: var(--console-shell-surface);
+    color: rgb(var(--cw-primary-600));
+    border-color: var(--console-shell-line);
+    box-shadow: 0 1px 2px rgb(15 23 42 / .05);
+}
+
+.dark .console-tab.active {
+    color: rgb(var(--cw-primary-400));
+    background: rgb(255 255 255 / .08);
+    box-shadow: none;
+}
+
+.console-shell-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 18px 20px 24px;
+}
+
+.console-shell-body-fill {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 16px 20px 20px;
+}
+
+/* Override Chat's wide 16px/20px gap so Chat sits tight against the outer frame */
+#view-chat #chat-messages {
+    margin: var(--console-shell-gap) var(--console-shell-gap) 0;
+    border: 1px solid var(--console-shell-line);
+    border-radius: var(--console-shell-radius) var(--console-shell-radius) 0 0;
+    background: var(--console-shell-surface);
+    box-shadow: var(--console-shell-shadow);
+}
+
+#view-chat #chat-composer {
+    margin: 0 var(--console-shell-gap) var(--console-shell-gap);
+    border: 1px solid var(--console-shell-line);
+    border-top: 0;
+    border-radius: 0 0 var(--console-shell-radius) var(--console-shell-radius);
+    background: var(--console-shell-surface);
+    box-shadow: var(--console-shell-shadow);
+}
+
+html[data-default-palette]:not(.dark) #view-chat #chat-messages,
+html[data-default-palette]:not(.dark) #view-chat #chat-composer {
+    border-color: #e2e8f0;
+    background: #fff;
+}
+
+html[data-default-palette]:not(.dark) #view-chat #chat-composer {
+    border-top: 0;
+}
+
+@media (max-width: 640px) {
+    :root {
+        --console-shell-gap: 4px;
+        --console-shell-radius: 10px;
+    }
+    .console-shell-header {
+        padding: 12px 14px;
+    }
+    .console-shell-tabs {
+        padding: 8px 12px;
+    }
+    .console-shell-scroll,
+    .console-shell-body-fill {
+        padding: 12px 14px 18px;
+    }
+}

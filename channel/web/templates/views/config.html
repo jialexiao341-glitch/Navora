@@ -11,32 +11,32 @@
                                        bg-purple-50 dark:bg-purple-900/30 text-purple-500
                                        bg-amber-50 dark:bg-amber-900/30 text-amber-500
                                        bg-primary-50 dark:bg-primary-900/30 text-primary-500"></div>
-                    <div class="flex-1 overflow-y-auto p-6">
-                        <div class="max-w-4xl mx-auto">
-                            <div class="flex items-center justify-between mb-6">
-                                <div>
-                                    <h2 class="text-xl font-bold text-slate-800 dark:text-slate-100" data-i18n="config_title">配置管理</h2>
-                                    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1" data-i18n="config_desc">管理模型和 Agent 配置</p>
-                                </div>
+                    <div class="console-shell">
+                        <header class="console-shell-header">
+                            <div class="min-w-0">
+                                <h2 class="console-shell-title" data-i18n="config_title">配置管理</h2>
+                                <p class="console-shell-desc" data-i18n="config_desc">管理模型和 Agent 配置</p>
                             </div>
+                        </header>
 
-                            <!-- Tabs: 基础配置 / 模型配置 / 集成配置 -->
-                            <div class="flex items-center justify-between gap-3 mb-6">
-                                <div class="flex items-center bg-slate-100 dark:bg-white/10 rounded-lg p-0.5 w-max">
-                                    <button id="config-tab-basic" onclick="switchConfigTab('basic')"
-                                            class="config-tab px-4 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors duration-150 active">
-                                        <i class="fas fa-sliders mr-1.5"></i><span data-i18n="settings_tab_basic">基础配置</span>
-                                    </button>
-                                    <button id="config-tab-models" onclick="switchConfigTab('models')"
-                                            class="config-tab px-4 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors duration-150">
-                                        <i class="fas fa-microchip mr-1.5"></i><span data-i18n="settings_tab_models">模型配置</span>
-                                    </button>
-                                    <button id="config-tab-integrations" onclick="switchConfigTab('integrations')"
-                                            class="config-tab px-4 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors duration-150">
-                                        <i class="fas fa-plug mr-1.5"></i><span data-i18n="settings_tab_integrations">集成配置</span>
-                                    </button>
-                                </div>
-                            </div>
+                        <!-- Tabs: 基础配置 / 模型配置 / 集成配置 -->
+                        <div class="console-shell-tabs" role="tablist">
+                            <button id="config-tab-basic" type="button" onclick="switchConfigTab('basic')"
+                                    class="config-tab console-tab active">
+                                <i class="fas fa-sliders text-xs"></i><span data-i18n="settings_tab_basic">基础配置</span>
+                            </button>
+                            <button id="config-tab-models" type="button" onclick="switchConfigTab('models')"
+                                    class="config-tab console-tab">
+                                <i class="fas fa-microchip text-xs"></i><span data-i18n="settings_tab_models">模型配置</span>
+                            </button>
+                            <button id="config-tab-integrations" type="button" onclick="switchConfigTab('integrations')"
+                                    class="config-tab console-tab">
+                                <i class="fas fa-plug text-xs"></i><span data-i18n="settings_tab_integrations">集成配置</span>
+                            </button>
+                        </div>
+
+                        <div class="console-shell-scroll">
+                            <div class="max-w-5xl">
 
                             <!-- Panel: 基础配置 -->
                             <div id="config-panel-basic" class="grid gap-6">
@@ -525,6 +525,7 @@
 
                             </div>
 
+                            </div>
                         </div>
                     </div>
                 </div>

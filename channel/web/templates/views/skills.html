@@ -2,17 +2,19 @@
                 <!-- VIEW: Capabilities (tools, MCP, skills)                 -->
                 <!-- ====================================================== -->
                 <div id="view-skills" class="view">
-                    <div class="flex-1 overflow-y-auto p-6">
-                        <div class="max-w-4xl mx-auto">
+                    <div class="console-shell">
 
-                            <!-- Panel: list -->
-                            <div id="skills-panel-list">
-                                <div class="mb-5">
-                                    <h2 class="text-xl font-bold text-slate-800 dark:text-slate-100" data-i18n="skills_title">能力</h2>
-                                    <p class="text-sm text-slate-500 dark:text-slate-400 mt-1" data-i18n="skills_desc">管理 Agent 可以调用的内置工具、MCP 工具和技能</p>
+                        <!-- Panel: list -->
+                        <div id="skills-panel-list" class="console-shell-pane">
+                            <header class="console-shell-header">
+                                <div class="min-w-0">
+                                    <h2 class="console-shell-title" data-i18n="skills_title">能力</h2>
+                                    <p class="console-shell-desc" data-i18n="skills_desc">管理 Agent 可以调用的内置工具、MCP 工具和技能</p>
                                 </div>
+                            </header>
 
-                                <div class="cap-search-bar mb-7">
+                            <div class="console-shell-scroll">
+                                <div class="cap-search-bar mb-6">
                                     <div class="cap-search-input-wrap">
                                         <i class="fas fa-magnifying-glass cap-search-icon" aria-hidden="true"></i>
                                         <input id="capabilities-search" type="search" autocomplete="off"
@@ -90,19 +92,23 @@
                                     <div id="skills-list" class="grid gap-4 sm:grid-cols-2"></div>
                                 </section>
                             </div>
+                        </div>
 
-                            <!-- Panel: skill viewer / editor (replaces list) -->
-                            <div id="skills-panel-viewer" class="hidden">
-                                <div class="flex items-center gap-3 mb-6">
+                        <!-- Panel: skill viewer / editor (replaces list) -->
+                        <div id="skills-panel-viewer" class="console-shell-pane hidden">
+                            <header class="console-shell-header">
+                                <div class="flex items-center gap-3 min-w-0 flex-1">
                                     <button onclick="closeSkillViewer()"
-                                            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm
-                                                   text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10
-                                                   border border-slate-200 dark:border-white/10 transition-colors cursor-pointer">
+                                            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium
+                                                   text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10
+                                                   border border-slate-200 dark:border-white/10 transition-colors cursor-pointer shrink-0">
                                         <i class="fas fa-arrow-left text-xs"></i>
                                         <span data-i18n="skill_back">返回列表</span>
                                     </button>
                                     <h2 id="skill-viewer-title"
-                                        class="flex-1 min-w-0 text-base font-semibold text-slate-800 dark:text-slate-100 font-mono truncate"></h2>
+                                        class="flex-1 min-w-0 text-sm font-semibold text-slate-800 dark:text-slate-100 font-mono truncate"></h2>
+                                </div>
+                                <div class="console-shell-actions">
                                     <span id="skill-viewer-readonly"
                                           class="hidden truncate max-w-[40%] px-2 py-0.5 rounded-full text-xs bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-slate-400"
                                           data-i18n="skill_builtin_readonly">内置技能不可编辑</span>
@@ -122,6 +128,8 @@
                                         <span data-i18n="ws_edit_cancel">退出编辑</span>
                                     </button>
                                 </div>
+                            </header>
+                            <div class="console-shell-scroll">
                                 <!-- One card for the file list and the document, so its edges
                                      line up with the header above instead of the document
                                      starting wherever the list happens to end. -->
@@ -151,7 +159,7 @@
                                     </div>
                                 </div>
                             </div>
-
                         </div>
+
                     </div>
                 </div>

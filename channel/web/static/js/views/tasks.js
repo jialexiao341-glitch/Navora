@@ -24,10 +24,11 @@ function switchTasksTab(tab) {
     const subtitle = document.getElementById('tasks-subtitle');
     if (subtitle) subtitle.textContent = t(isTasks ? 'tasks_desc' : 'records_desc');
 
-    // Tab visual state (active color + underline).
+    // Tab visual state (active pill + color).
     [['tasks-tab-tasks', isTasks], ['tasks-tab-records', !isTasks]].forEach(([id, active]) => {
         const el = document.getElementById(id);
         if (!el) return;
+        el.classList.toggle('active', active);
         el.classList.toggle('text-primary-500', active);
         el.classList.toggle('text-slate-400', !active);
         el.classList.toggle('dark:text-slate-500', !active);

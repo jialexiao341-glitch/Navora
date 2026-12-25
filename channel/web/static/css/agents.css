@@ -9,7 +9,7 @@
    the selected Agent's detail filling the right — the same shape as the desktop
    client. On a narrow screen it collapses to a single column and the detail
    slides over as a full-screen sheet (see the media query below). */
-.agents-view.view.active { display: flex; flex-direction: row; }
+.agents-view.view.active { display: flex; flex-direction: column; }
 .agents-view { min-height: 0; overflow: hidden; }
 .agents-list-pane {
     display: flex; flex-direction: column; min-height: 0;

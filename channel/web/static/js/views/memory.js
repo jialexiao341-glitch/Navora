@@ -530,11 +530,6 @@ function switchMemoryTab(tab) {
     document.getElementById('memory-panel-list')?.classList.remove('hidden');
 
     const isGraph = tab === 'graph';
-    const innerWrap = document.getElementById('memory-inner-wrap');
-    if (innerWrap) {
-        innerWrap.classList.toggle('max-w-4xl', !isGraph);
-        innerWrap.classList.toggle('max-w-7xl', isGraph);
-    }
     document.getElementById('memory-graph-pane')?.classList.toggle('hidden', !isGraph);
     if (isGraph) {
         document.getElementById('memory-list')?.classList.add('hidden');

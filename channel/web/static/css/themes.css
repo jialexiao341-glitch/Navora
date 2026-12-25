@@ -204,22 +204,22 @@ html[data-default-palette]:not(.dark) #sidebar-nav:hover { scrollbar-color: #cbd
 html[data-default-palette]:not(.dark) #sidebar-nav:hover::-webkit-scrollbar-thumb { background: #cbd5e1; }
 html[data-default-palette]:not(.dark).sidebar-collapsed .menu-group + .menu-group::before { background: #dce4ef; }
 html[data-default-palette]:not(.dark) #chat-messages {
-    margin: 16px 20px 0;
+    margin: 6px 6px 0;
     border: 1px solid #e2e8f0;
-    border-radius: 14px 14px 0 0;
+    border-radius: 12px 12px 0 0;
     background: #fff;
-    box-shadow: 0 4px 20px rgba(32, 59, 91, .05);
+    box-shadow: 0 2px 10px rgba(32, 59, 91, .04);
 }
 html[data-default-palette]:not(.dark) #chat-composer {
-    margin: 0 20px 16px;
+    margin: 0 6px 6px;
     border: 1px solid #e2e8f0;
     border-top: 0;
-    border-radius: 0 0 14px 14px;
-    box-shadow: 0 8px 20px rgba(32, 59, 91, .05);
+    border-radius: 0 0 12px 12px;
+    box-shadow: 0 4px 10px rgba(32, 59, 91, .04);
 }
 @media (max-width: 640px) {
-    html[data-default-palette]:not(.dark) #chat-messages { margin: 8px 8px 0; }
-    html[data-default-palette]:not(.dark) #chat-composer { margin: 0 8px 8px; }
+    html[data-default-palette]:not(.dark) #chat-messages { margin: 4px 4px 0; }
+    html[data-default-palette]:not(.dark) #chat-composer { margin: 0 4px 4px; }
 }
 html[data-default-palette]:not(.dark) #sidebar .sidebar-footer .text-neutral-600 { color: #667b94; }
 /* Keep the default dark navigation legible without altering custom themes. */
