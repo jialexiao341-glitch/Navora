@@ -316,12 +316,14 @@ def run_builtin_maker(
     prompt: str,
     workdir: Path,
     attachments: List[str],
-    on_progress: ProgressCallback,
+    on_progress: Optional[ProgressCallback],
 ) -> Tuple[bool, str, str, List[str]]:
     """Built-in deterministic Maker worker that produces a previewable HTML report."""
-    on_progress(25, "分析任务上下文与数据文件…")
+    if on_progress:
+        on_progress(25, "分析任务上下文与数据文件…")
     csv_info = _inspect_csv_files(attachments)
-    on_progress(60, "构建交互式 HTML 交付报告…")
+    if on_progress:
+        on_progress(60, "构建交互式 HTML 交付报告…")
 
     report_path = workdir / "work-report.html"
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -364,7 +366,8 @@ def run_builtin_maker(
 </html>
 """
     report_path.write_text(doc, encoding="utf-8")
-    on_progress(100, f"已生成产物 {report_path.name}")
+    if on_progress:
+        on_progress(100, f"已生成产物 {report_path.name}")
     summary = (
         f"已生成 HTML 报告（包含 {csv_info['row_count']} 条数据概览）"
         if csv_info
@@ -378,16 +381,18 @@ def run_builtin_checker(
     workdir: Path,
     attachments: List[str],
     artifact_paths: List[str],
-    on_progress: ProgressCallback,
+    on_progress: Optional[ProgressCallback],
 ) -> Tuple[bool, str, str]:
     """Built-in independent Checker worker verifying output integrity & CSV counts."""
-    on_progress(30, "独立核对输入数据与产物完整性…")
+    if on_progress:
+        on_progress(30, "独立核对输入数据与产物完整性…")
     checks: List[str] = []
     ok = True
 
     csv_info = _inspect_csv_files(attachments)
     if csv_info:
-        on_progress(70, f"已独立核对 {csv_info['row_count']} 条记录")
+        if on_progress:
+            on_progress(70, f"已独立核对 {csv_info['row_count']} 条记录")
         checks.append(f"独立核对 {csv_info['name']}：共 {csv_info['row_count']} 条记录有效")
 
     valid_artifacts = [p for p in artifact_paths if Path(p).is_file() and Path(p).stat().st_size > 0]
@@ -399,6 +404,7 @@ def run_builtin_checker(
     else:
         checks.append("工作目录校验完成，无异常冲突")
 
-    on_progress(100, "独立核对通过" if ok else "核对发现异常")
+    if on_progress:
+        on_progress(100, "独立核对通过" if ok else "核对发现异常")
     summary = "；".join(checks)
     return ok, summary, "\n".join(checks)
