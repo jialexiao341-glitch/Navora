@@ -210,6 +210,75 @@ class TestMemoryGraphAndDreamPipeline(unittest.TestCase):
         self.assertTrue(graph.delete_entity(proj["id"]))
         self.assertIsNone(graph.get_entity_detail(proj["id"]))
 
+    def test_llm_semantic_extraction_and_markdown_preview_renderer(self):
+        from channel.web.api.files import _render_markdown_document
+
+        cstore = get_connector_store(self.workspace)
+        conn = cstore.create_connector("local_folder", "Notes", {"path": str(self.workspace)})
+        cstore.ingest_event(
+            conn["id"],
+            RawEventDraft(
+                source="local_folder",
+                source_id="notes/block.md",
+                event_type="local_doc",
+                title="评审记录",
+                content="移动端改版目前卡在场地预订协议盖章，唐悦承诺明天17点前确认。",
+                author="me",
+                occurred_at=1766652000.0,
+            ),
+        )
+
+        fake_llm = {
+            "entities": [
+                {"name": "移动端改版", "category": "project", "aliases": [], "summary": "核心改版项目"},
+                {"name": "场地预订协议", "category": "topic", "aliases": [], "summary": "阻塞项"},
+                {"name": "唐悦", "category": "person", "aliases": ["Nina"], "summary": "负责人"},
+                {"name": "新增持续", "category": "person", "aliases": [], "summary": "噪音应被过滤"},
+            ],
+            "relations": [
+                {
+                    "src": "移动端改版",
+                    "src_category": "project",
+                    "dst": "场地预订协议",
+                    "dst_category": "topic",
+                    "type": "blocked_by",
+                    "fact": "移动端改版卡在场地预订协议盖章",
+                    "event_index": 0,
+                },
+                {
+                    "src": "唐悦",
+                    "src_category": "person",
+                    "dst": "移动端改版",
+                    "dst_category": "project",
+                    "type": "promised",
+                    "fact": "唐悦承诺明天17点前确认交互稿",
+                    "event_index": 0,
+                },
+            ],
+        }
+        with patch("agent.memory.dream_pipeline._extract_semantic_triples_llm", return_value=fake_llm):
+            run_full_source_dream(self.workspace, use_llm=True)
+
+        graph = get_graph_store(self.workspace)
+        names = {n["name"] for n in graph.list_entities()}
+        self.assertNotIn("新增持续", names)
+        facts = graph.query_facts("场地预订协议 盖章")
+        self.assertTrue(any(f["relation_type"] == "blocked_by" for f in facts))
+        promised = graph.query_facts("唐悦 承诺")
+        self.assertTrue(any(f["relation_type"] == "promised" for f in promised))
+
+        # Markdown preview renderer: table, heading, XSS escape, raw link
+        rendered = _render_markdown_document(
+            "# 交付说明\n\n| 产物 | 路径 |\n| --- | --- |\n| 原型 | `index.html` |\n\n<script>alert(1)</script>",
+            "交付说明.md",
+            "/api/file?path=demo&raw=1",
+        ).decode("utf-8")
+        self.assertIn("<h1>交付说明</h1>", rendered)
+        self.assertIn("<table>", rendered)
+        self.assertIn("<code>index.html</code>", rendered)
+        self.assertIn("查看原始 Markdown", rendered)
+        self.assertNotIn("<script>alert(1)</script>", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()
