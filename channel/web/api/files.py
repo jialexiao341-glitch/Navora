@@ -40,6 +40,24 @@ from common.log import logger
 from common.utils import constant_time_equals
 
 
+def _guess_content_type(file_path: str) -> str:
+    """Guess MIME type and ensure UTF-8 charset for text/markdown/json/html files."""
+    ext = os.path.splitext(file_path)[1].lower()
+    if ext in (".md", ".markdown"):
+        return "text/markdown; charset=utf-8"
+    if ext == ".csv":
+        return "text/csv; charset=utf-8"
+    if ext in (".txt", ".log", ".yaml", ".yml", ".toml", ".ini", ".py", ".ts", ".tsx", ".jsx", ".sh", ".ps1"):
+        return "text/plain; charset=utf-8"
+    content_type = mimetypes.guess_type(file_path)[0] or "application/octet-stream"
+    if (
+        content_type.startswith("text/")
+        or content_type in ("application/json", "application/javascript", "application/xml", "image/svg+xml")
+    ) and "charset=" not in content_type.lower():
+        content_type = f"{content_type}; charset=utf-8"
+    return content_type
+
+
 def _decode_dir_token(token: str) -> str:
     """Verify and decode a /preview directory token. Raises ValueError if invalid."""
     body, _, sig = (token or "").partition(".")
@@ -191,7 +209,7 @@ class UploadsHandler:
                 raise web.notfound()
             if not os.path.isfile(full_path):
                 raise web.notfound()
-            content_type = mimetypes.guess_type(full_path)[0] or "application/octet-stream"
+            content_type = _guess_content_type(full_path)
             web.header('Content-Type', content_type)
             web.header('Cache-Control', 'public, max-age=86400')
             with open(full_path, 'rb') as f:
@@ -220,7 +238,7 @@ class FileServeHandler:
                 raise web.notfound()
             if not os.path.isfile(file_path):
                 raise web.notfound()
-            content_type = mimetypes.guess_type(file_path)[0] or "application/octet-stream"
+            content_type = _guess_content_type(file_path)
             file_name = os.path.basename(file_path)
             from urllib.parse import quote
             web.header('Content-Type', content_type)
@@ -375,7 +393,7 @@ class PreviewHandler:
             if not _is_path_allowed(full_path) or not os.path.isfile(full_path):
                 raise web.notfound()
 
-            content_type = mimetypes.guess_type(full_path)[0] or "application/octet-stream"
+            content_type = _guess_content_type(full_path)
             web.header('Content-Type', content_type)
             web.header('Cache-Control', 'no-cache')
             web.header('X-Content-Type-Options', 'nosniff')
