@@ -1044,4 +1044,12 @@ window.__I18N_LOCALES__['zh-Hant'] = {
     work_runs_empty: '暫無執行紀錄',
     work_runs_empty_hint: '在上方發起任務，或在待辦中一鍵協同執行',
     work_preview_html: '預覽產物',
+    work_quota_title: '用量',
+    work_quota_loading: '正在取得額度資訊…',
+    work_quota_remaining: '剩餘',
+    work_quota_unavailable: '暫無法取得官方額度（請確認已登入 agy CLI）',
+    work_usage_in: '輸入',
+    work_usage_out: '輸出',
+    work_usage_cache_hit: '快取命中率',
+    work_usage_total: '累計 Token',
 };

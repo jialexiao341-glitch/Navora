@@ -101,7 +101,7 @@ from channel.web.api.update import (  # noqa: F401
     UpdateCheckHandler, UpdateStartHandler, UpdateStatusHandler, VersionHandler,
 )
 from channel.web.api.work import (  # noqa: F401
-    WorkEnginesHandler, WorkRunsHandler, WorkStartHandler,
+    WorkEnginesHandler, WorkQuotaHandler, WorkRunsHandler, WorkStartHandler,
 )
 from channel.web.api.workspace import (  # noqa: F401
     ProjectBrowseHandler, ProjectCreateHandler, ProjectManageHandler,
@@ -222,6 +222,7 @@ URLS = (
     '/api/connectors/delete', 'ConnectorDeleteHandler',
     '/api/connectors', 'ConnectorsHandler',
     '/api/work/engines', 'WorkEnginesHandler',
+    '/api/work/quota', 'WorkQuotaHandler',
     '/api/work/runs', 'WorkRunsHandler',
     '/api/work/start', 'WorkStartHandler',
     '/api/agents', 'AgentsHandler',

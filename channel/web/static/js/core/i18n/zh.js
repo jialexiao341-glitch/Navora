@@ -1047,4 +1047,12 @@ window.__I18N_LOCALES__.zh = {
     work_runs_empty: '暂无执行记录',
     work_runs_empty_hint: '在上方发起任务，或在待办中一键协同执行',
     work_preview_html: '预览产物',
+    work_quota_title: '用量',
+    work_quota_loading: '正在获取额度信息…',
+    work_quota_remaining: '剩余',
+    work_quota_unavailable: '暂无法获取官方额度（请确认已登录 agy CLI）',
+    work_usage_in: '输入',
+    work_usage_out: '输出',
+    work_usage_cache_hit: '缓存命中率',
+    work_usage_total: '累计 Token',
 };

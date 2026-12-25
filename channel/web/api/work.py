@@ -8,6 +8,7 @@ import web
 
 from agent.todo.service import get_todo_store
 from agent.work.orchestrator import get_work_orchestrator, get_work_store
+from agent.work.quota import fetch_antigravity_quota
 from agent.work.workers import detect_available_engines
 from channel.web.core._common import _require_auth
 from common.log import logger
@@ -51,6 +52,24 @@ class WorkEnginesHandler:
             )
         except Exception as e:
             logger.error(f"[WebChannel] WorkEngines GET error: {e}")
+            return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
+
+
+class WorkQuotaHandler:
+    def GET(self):
+        _require_auth()
+        web.header("Content-Type", "application/json; charset=utf-8")
+        try:
+            params = web.input(refresh="0")
+            force = str(params.refresh or "").strip().lower() in ("1", "true", "yes")
+            quota = fetch_antigravity_quota(force_refresh=force)
+            local_usage = get_work_store().usage_summary()
+            return json.dumps(
+                {"status": "success", "quota": quota, "local_usage": local_usage},
+                ensure_ascii=False,
+            )
+        except Exception as e:
+            logger.error(f"[WebChannel] WorkQuota GET error: {e}")
             return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
 
 

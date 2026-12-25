@@ -146,6 +146,65 @@ class TestWorkAndLocalMcp(unittest.TestCase):
             runs_body = json.loads(res_runs.data.decode("utf-8"))
             self.assertEqual(len(runs_body["runs"]), 1)
 
+    def test_quota_parser_and_token_cache_hit_rate(self):
+        from datetime import datetime, timezone
+        from agent.work.quota import parse_agy_usage_json
+        from agent.work.orchestrator import get_work_store
+
+        sample = json.dumps({
+            "status": "SUCCESS",
+            "command": {
+                "name": "usage",
+                "data": {
+                    "groups": [
+                        {
+                            "name": "Gemini Models",
+                            "buckets": [
+                                {
+                                    "id": "gemini-weekly",
+                                    "window": "weekly",
+                                    "remaining_fraction": 0.85,
+                                    "reset_time": "2026-12-27T14:30:00Z",
+                                },
+                                {
+                                    "id": "gemini-5h",
+                                    "window": "5h",
+                                    "remaining_fraction": 0.68,
+                                    "reset_time": "2026-12-25T14:30:00Z",
+                                },
+                            ],
+                        }
+                    ]
+                },
+            },
+        })
+        now_utc = datetime(2026, 12, 25, 11, 9, tzinfo=timezone.utc)
+        parsed = parse_agy_usage_json(sample, now_utc=now_utc)
+        self.assertTrue(parsed["available"])
+        buckets = parsed["groups"][0]["buckets"]
+        self.assertEqual(buckets[0]["remaining_pct"], 85)
+        self.assertEqual(buckets[0]["reset_label"], "Resets in 2d 3h")
+        self.assertEqual(buckets[1]["remaining_pct"], 68)
+        self.assertEqual(buckets[1]["reset_label"], "Resets in 3h 21m")
+
+        # Verify worker token & cache hit rate aggregation
+        store = get_work_store(self.workspace)
+        run = store.create_run("Token test", "prompt")
+        w = store.add_worker(run["id"], "maker", "antigravity_cli")
+        store.update_worker(
+            w["id"],
+            status="done",
+            input_tokens=1000,
+            output_tokens=400,
+            cache_read_tokens=3000,
+            total_tokens=4400,
+        )
+        loaded = store.get_run(run["id"])
+        self.assertEqual(loaded["usage"]["total_tokens"], 4400)
+        self.assertEqual(loaded["usage"]["cache_hit_rate"], 75.0)
+        summary = store.usage_summary()
+        self.assertEqual(summary["cache_hit_rate"], 75.0)
+
 
 if __name__ == "__main__":
     unittest.main()

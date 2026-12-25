@@ -67,17 +67,52 @@ class WorkStore:
                     progress_label TEXT NOT NULL DEFAULT '',
                     output_summary TEXT NOT NULL DEFAULT '',
                     log_text TEXT NOT NULL DEFAULT '',
+                    input_tokens INTEGER NOT NULL DEFAULT 0,
+                    output_tokens INTEGER NOT NULL DEFAULT 0,
+                    thinking_tokens INTEGER NOT NULL DEFAULT 0,
+                    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+                    total_tokens INTEGER NOT NULL DEFAULT 0,
                     started_at REAL,
                     finished_at REAL
                 )
                 """
             )
+            existing_cols = {
+                r["name"] for r in conn.execute("PRAGMA table_info(work_workers)").fetchall()
+            }
+            for col in (
+                "input_tokens",
+                "output_tokens",
+                "thinking_tokens",
+                "cache_read_tokens",
+                "total_tokens",
+            ):
+                if col not in existing_cols:
+                    conn.execute(f"ALTER TABLE work_workers ADD COLUMN {col} INTEGER NOT NULL DEFAULT 0")
             conn.execute(
                 "CREATE INDEX IF NOT EXISTS idx_work_workers_run ON work_workers(run_id)"
             )
 
     @staticmethod
-    def _run_row(row: sqlite3.Row, workers: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    def _aggregate_usage(workers: List[Dict[str, Any]]) -> Dict[str, Any]:
+        in_t = sum(int(w.get("input_tokens") or 0) for w in workers)
+        out_t = sum(int(w.get("output_tokens") or 0) for w in workers)
+        think_t = sum(int(w.get("thinking_tokens") or 0) for w in workers)
+        cache_t = sum(int(w.get("cache_read_tokens") or 0) for w in workers)
+        tot_t = sum(int(w.get("total_tokens") or 0) for w in workers) or (in_t + out_t + think_t)
+        denom = in_t + cache_t
+        hit_rate = round((cache_t / denom) * 100.0, 1) if denom > 0 else 0.0
+        return {
+            "input_tokens": in_t,
+            "output_tokens": out_t,
+            "thinking_tokens": think_t,
+            "cache_read_tokens": cache_t,
+            "total_tokens": tot_t,
+            "cache_hit_rate": hit_rate,
+        }
+
+    @classmethod
+    def _run_row(cls, row: sqlite3.Row, workers: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
         d = dict(row)
         try:
             paths = json.loads(d.pop("artifact_paths_json", "[]") or "[]")
@@ -85,8 +120,15 @@ class WorkStore:
                 paths = []
         except (TypeError, ValueError):
             paths = []
+        w_list = workers if workers is not None else []
+        for w in w_list:
+            in_t = int(w.get("input_tokens") or 0)
+            cache_t = int(w.get("cache_read_tokens") or 0)
+            denom = in_t + cache_t
+            w["cache_hit_rate"] = round((cache_t / denom) * 100.0, 1) if denom > 0 else 0.0
         d["artifact_paths"] = paths
-        d["workers"] = workers if workers is not None else []
+        d["workers"] = w_list
+        d["usage"] = cls._aggregate_usage(w_list)
         return d
 
     def create_run(
@@ -136,6 +178,8 @@ class WorkStore:
         allowed = (
             "status", "progress_pct", "progress_label",
             "output_summary", "log_text", "started_at", "finished_at",
+            "input_tokens", "output_tokens", "thinking_tokens",
+            "cache_read_tokens", "total_tokens",
         )
         sets: List[str] = []
         params: List[Any] = []
@@ -204,3 +248,35 @@ class WorkStore:
                 ]
                 out.append(self._run_row(r, workers))
         return out
+
+    def usage_summary(self) -> Dict[str, Any]:
+        """Aggregate local token consumption & cache hit rate across all runs."""
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT
+                    COUNT(DISTINCT run_id) AS runs_count,
+                    COALESCE(SUM(input_tokens), 0) AS input_tokens,
+                    COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                    COALESCE(SUM(thinking_tokens), 0) AS thinking_tokens,
+                    COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
+                    COALESCE(SUM(total_tokens), 0) AS total_tokens
+                FROM work_workers
+                """
+            ).fetchone()
+        in_t = int(row["input_tokens"] or 0)
+        out_t = int(row["output_tokens"] or 0)
+        think_t = int(row["thinking_tokens"] or 0)
+        cache_t = int(row["cache_read_tokens"] or 0)
+        tot_t = int(row["total_tokens"] or 0) or (in_t + out_t + think_t)
+        denom = in_t + cache_t
+        hit_rate = round((cache_t / denom) * 100.0, 1) if denom > 0 else 0.0
+        return {
+            "runs_count": int(row["runs_count"] or 0),
+            "input_tokens": in_t,
+            "output_tokens": out_t,
+            "thinking_tokens": think_t,
+            "cache_read_tokens": cache_t,
+            "total_tokens": tot_t,
+            "cache_hit_rate": hit_rate,
+        }

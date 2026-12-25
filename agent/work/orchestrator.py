@@ -100,13 +100,14 @@ class WorkOrchestrator:
             self.store.update_worker(maker_w["id"], progress_pct=pct, progress_label=label)
 
         artifact_paths: List[str] = []
+        m_usage: Dict[str, int] = {}
         try:
             if maker_w["engine"] == "internal":
                 m_ok, m_summary, m_log, artifact_paths = run_builtin_maker(
                     title, prompt, workdir, attachments, _maker_prog
                 )
             else:
-                m_ok, m_summary, m_log = run_external_cli(
+                m_ok, m_summary, m_log, m_usage = run_external_cli(
                     maker_w["engine"], prompt or title, workdir, _maker_prog
                 )
                 artifact_paths = [
@@ -119,6 +120,7 @@ class WorkOrchestrator:
                 output_summary=m_summary,
                 log_text=m_log,
                 finished_at=time.time(),
+                **m_usage,
             )
         except Exception as e:
             m_ok, m_summary = False, str(e)
@@ -141,6 +143,7 @@ class WorkOrchestrator:
             def _checker_prog(pct: int, label: str) -> None:
                 self.store.update_worker(checker_w["id"], progress_pct=pct, progress_label=label)
 
+            c_usage: Dict[str, int] = {}
             try:
                 if checker_w["engine"] == "internal":
                     v_ok, v_summary, v_log = run_builtin_checker(
@@ -152,7 +155,7 @@ class WorkOrchestrator:
                         f"产物文件：{', '.join(artifact_paths) or '(工作目录内文件)'}\n"
                         f"原始输入附件：{', '.join(attachments) or '无'}"
                     )
-                    v_ok, v_summary, v_log = run_external_cli(
+                    v_ok, v_summary, v_log, c_usage = run_external_cli(
                         checker_w["engine"], verify_prompt, workdir, _checker_prog
                     )
                 self.store.update_worker(
@@ -162,6 +165,7 @@ class WorkOrchestrator:
                     output_summary=v_summary,
                     log_text=v_log,
                     finished_at=time.time(),
+                    **c_usage,
                 )
             except Exception as e:
                 v_ok, v_summary = False, str(e)

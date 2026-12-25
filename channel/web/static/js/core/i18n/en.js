@@ -1047,4 +1047,12 @@ window.__I18N_LOCALES__.en = {
     work_runs_empty: 'No runs yet',
     work_runs_empty_hint: 'Start a task above or dispatch from your todos',
     work_preview_html: 'Preview artifact',
+    work_quota_title: 'Usage',
+    work_quota_loading: 'Loading quota…',
+    work_quota_remaining: 'Remaining',
+    work_quota_unavailable: 'Quota unavailable (ensure agy CLI is signed in)',
+    work_usage_in: 'In',
+    work_usage_out: 'Out',
+    work_usage_cache_hit: 'Cache hit',
+    work_usage_total: 'Total tokens',
 };

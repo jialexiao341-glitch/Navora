@@ -4,13 +4,87 @@ from __future__ import annotations
 
 import csv
 import html
+import json
+import os
 import shutil
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 ProgressCallback = Callable[[int, str], None]
+
+
+def build_cli_env() -> Dict[str, str]:
+    """Return subprocess env inheriting Windows system proxy if HTTP_PROXY is unset."""
+    env = dict(os.environ)
+    if sys.platform == "win32" and not env.get("HTTP_PROXY") and not env.get("HTTPS_PROXY"):
+        try:
+            import winreg
+            with winreg.OpenKey(
+                winreg.HKEY_CURRENT_USER,
+                r"Software\Microsoft\Windows\CurrentVersion\Internet Settings",
+            ) as key:
+                enabled, _ = winreg.QueryValueEx(key, "ProxyEnable")
+                server, _ = winreg.QueryValueEx(key, "ProxyServer")
+                if enabled and server:
+                    proxy = str(server).strip()
+                    if not proxy.startswith("http"):
+                        proxy = f"http://{proxy}"
+                    env["HTTP_PROXY"] = proxy
+                    env["HTTPS_PROXY"] = proxy
+        except Exception:
+            pass
+    return env
+
+
+def _parse_cli_json_usage(raw_text: str) -> Tuple[str, Dict[str, int]]:
+    """Extract response text and token usage from agy/gemini `--output-format json`."""
+    usage = {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "thinking_tokens": 0,
+        "cache_read_tokens": 0,
+        "total_tokens": 0,
+    }
+    start = raw_text.find("{")
+    if start == -1:
+        return "", usage
+    try:
+        obj = json.loads(raw_text[start:])
+    except Exception:
+        return "", usage
+
+    # Antigravity (agy) JSON shape: {"response": "...", "usage": {"input_tokens": ...}}
+    if isinstance(obj.get("usage"), dict):
+        u = obj["usage"]
+        usage["input_tokens"] = int(u.get("input_tokens") or 0)
+        usage["output_tokens"] = int(u.get("output_tokens") or 0)
+        usage["thinking_tokens"] = int(u.get("thinking_tokens") or 0)
+        usage["cache_read_tokens"] = int(u.get("cache_read_tokens") or 0)
+        usage["total_tokens"] = int(u.get("total_tokens") or 0) or (
+            usage["input_tokens"] + usage["output_tokens"] + usage["thinking_tokens"]
+        )
+        return str(obj.get("response") or "").strip(), usage
+
+    # Gemini CLI JSON shape: {"response": "...", "stats": {"models": {name: {"tokens": {...}}}}}
+    models = ((obj.get("stats") or {}).get("models")) or {}
+    if isinstance(models, dict) and models:
+        for mdata in models.values():
+            toks = (mdata or {}).get("tokens") or {}
+            usage["input_tokens"] += int(toks.get("input") or toks.get("prompt") or 0)
+            usage["output_tokens"] += int(toks.get("candidates") or toks.get("output") or 0)
+            usage["thinking_tokens"] += int(toks.get("thoughts") or 0)
+            usage["cache_read_tokens"] += int(toks.get("cached") or 0)
+            usage["total_tokens"] += int(toks.get("total") or 0)
+        if not usage["total_tokens"]:
+            usage["total_tokens"] = (
+                usage["input_tokens"] + usage["output_tokens"] + usage["thinking_tokens"]
+            )
+        return str(obj.get("response") or "").strip(), usage
+
+    return str(obj.get("response") or "").strip(), usage
 
 
 def _find_agy_cli() -> str:
@@ -130,14 +204,21 @@ def run_external_cli(
     workdir: Path,
     on_progress: ProgressCallback,
     timeout_seconds: int = 300,
-) -> Tuple[bool, str, str]:
-    """Run Antigravity (agy) or Gemini CLI non-interactively."""
+) -> Tuple[bool, str, str, Dict[str, int]]:
+    """Run Antigravity (agy) or Gemini CLI non-interactively with JSON token stats."""
+    empty_usage = {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "thinking_tokens": 0,
+        "cache_read_tokens": 0,
+        "total_tokens": 0,
+    }
     if engine == "antigravity_cli":
-        cmd = [_find_agy_cli() or "agy", "-p", prompt]
+        cmd = [_find_agy_cli() or "agy", "-p", prompt, "--output-format", "json"]
     elif engine == "gemini_cli":
-        cmd = [shutil.which("gemini") or "gemini", "-p", prompt]
+        cmd = [shutil.which("gemini") or "gemini", "-p", prompt, "--output-format", "json"]
     else:
-        return False, "Unsupported external engine", ""
+        return False, "Unsupported external engine", "", empty_usage
 
     on_progress(15, f"启动 {engine}…")
     try:
@@ -145,26 +226,21 @@ def run_external_cli(
             cmd,
             cwd=str(workdir),
             stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
+            stderr=subprocess.PIPE,
             text=True,
             encoding="utf-8",
             errors="replace",
+            env=build_cli_env(),
         )
-        lines: List[str] = []
-        pct = 20
-        assert proc.stdout is not None
-        for line in proc.stdout:
-            clean = line.rstrip()
-            if clean:
-                lines.append(clean)
-                pct = min(90, pct + 5)
-                on_progress(pct, clean[:80])
-        rc = proc.wait(timeout=timeout_seconds)
-        log = "\n".join(lines[-80:])
-        summary = lines[-1][:240] if lines else f"{engine} exited with code {rc}"
-        return rc == 0, summary, log
+        stdout_text, stderr_text = proc.communicate(timeout=timeout_seconds)
+        rc = proc.returncode
+        resp_text, usage = _parse_cli_json_usage(stdout_text or "")
+        summary_src = resp_text or (stdout_text or "").strip() or (stderr_text or "").strip()
+        summary = summary_src.splitlines()[0][:240] if summary_src else f"{engine} exited with code {rc}"
+        log = (stdout_text or stderr_text or "")[-4000:]
+        return rc == 0, summary, log, usage
     except Exception as e:
-        return False, f"{engine} execution error: {e}", str(e)
+        return False, f"{engine} execution error: {e}", str(e), empty_usage
 
 
 def _inspect_csv_files(attachments: List[str]) -> Optional[Dict[str, Any]]:

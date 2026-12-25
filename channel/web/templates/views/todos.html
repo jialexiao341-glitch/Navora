@@ -198,9 +198,30 @@
                                     </div>
 
                                     <!-- Pane: Dual-Agent Execution (Maker + Checker) -->
-                                    <div id="todos-work-pane" class="hidden space-y-5">
+                                    <div id="todos-work-pane" class="hidden space-y-4">
                                         <div class="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-panel flex flex-wrap items-center justify-between gap-2">
                                             <div id="work-engines-strip" class="flex flex-wrap items-center gap-2 text-xs"></div>
+                                            <button id="work-quota-toggle-btn" type="button" onclick="toggleWorkQuotaCard()"
+                                                    class="todos-btn-anim px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/10 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-white/5 cursor-pointer inline-flex items-center gap-1.5">
+                                                <i class="fas fa-chart-pie text-[11px] text-emerald-500"></i>
+                                                <span data-i18n="work_quota_title">用量</span>
+                                            </button>
+                                        </div>
+
+                                        <!-- Quota & Token Usage Card (styled with circular progress rings) -->
+                                        <div id="work-quota-card" class="todos-fade-in rounded-2xl border border-slate-200 dark:border-white/10 bg-panel p-4 shadow-sm space-y-3">
+                                            <div class="flex items-center justify-between">
+                                                <span class="text-xs font-medium text-slate-500 dark:text-slate-400" data-i18n="work_quota_title">用量</span>
+                                                <button id="work-quota-refresh-btn" type="button" onclick="loadWorkQuota(true)"
+                                                        class="p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                                                        title="Refresh quota">
+                                                    <i class="fas fa-rotate-right text-xs"></i>
+                                                </button>
+                                            </div>
+                                            <div id="work-quota-body" class="space-y-3.5 text-sm">
+                                                <p class="text-xs text-slate-400" data-i18n="work_quota_loading">正在获取额度信息…</p>
+                                            </div>
+                                            <div id="work-local-usage-bar" class="pt-2.5 border-t border-slate-100 dark:border-white/10 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400"></div>
                                         </div>
 
                                         <form id="work-start-form" onsubmit="submitWorkRun(event)"

@@ -485,6 +485,94 @@ function generateCurrentReview(triggerBtn) {
 let todoReminderPollStarted = false;
 let workPollTimer = null;
 
+function _formatTokenCount(n) {
+    const num = Number(n || 0);
+    if (num >= 1000000) return (num / 1000000).toFixed(2) + 'M';
+    if (num >= 1000) return (num / 1000).toFixed(1) + 'k';
+    return String(num);
+}
+
+function _renderQuotaRing(pct) {
+    const val = Math.max(0, Math.min(100, Number(pct || 0)));
+    const r = 8.5;
+    const c = 2 * Math.PI * r;
+    const offset = c * (1 - val / 100);
+    const stroke = val >= 50 ? '#22c55e' : val >= 20 ? '#f59e0b' : '#f43f5e';
+    return `
+        <svg width="22" height="22" viewBox="0 0 22 22" class="shrink-0 -rotate-90" aria-hidden="true">
+            <circle cx="11" cy="11" r="${r}" fill="none" stroke="currentColor" stroke-opacity="0.14" stroke-width="2.4"></circle>
+            <circle cx="11" cy="11" r="${r}" fill="none" stroke="${stroke}" stroke-width="2.4" stroke-linecap="round"
+                    stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${offset.toFixed(2)}"
+                    style="transition: stroke-dashoffset .45s cubic-bezier(.22,1,.36,1);"></circle>
+        </svg>
+    `;
+}
+
+function toggleWorkQuotaCard() {
+    const card = document.getElementById('work-quota-card');
+    if (!card) return;
+    card.classList.toggle('hidden');
+    if (!card.classList.contains('hidden')) {
+        loadWorkQuota(false);
+    }
+}
+
+function loadWorkQuota(forceRefresh) {
+    const bodyEl = document.getElementById('work-quota-body');
+    const localBar = document.getElementById('work-local-usage-bar');
+    const refreshBtn = document.getElementById('work-quota-refresh-btn');
+    if (!bodyEl) return;
+
+    if (refreshBtn) {
+        refreshBtn.classList.remove('todos-spin-once');
+        void refreshBtn.offsetWidth;
+        refreshBtn.classList.add('todos-spin-once');
+    }
+
+    const url = forceRefresh ? '/api/work/quota?refresh=1' : '/api/work/quota';
+    fetch(url)
+        .then(r => r.json())
+        .then(data => {
+            if (!data || data.status !== 'success') return;
+            const q = data.quota || {};
+            const groups = Array.isArray(q.groups) ? q.groups : [];
+            if (q.available && groups.length) {
+                bodyEl.innerHTML = groups.map(g => `
+                    <div class="space-y-2">
+                        <div class="text-[13px] font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(g.name)}</div>
+                        <div class="space-y-2">
+                            ${(g.buckets || []).map(b => `
+                                <div class="flex items-center justify-between gap-3">
+                                    <div class="min-w-0">
+                                        <div class="text-xs text-slate-600 dark:text-slate-300">${escapeHtml(b.label)}</div>
+                                        ${b.reset_label ? `<div class="text-[11px] text-slate-400">${escapeHtml(b.reset_label)}</div>` : ''}
+                                    </div>
+                                    <div class="flex items-center gap-2 shrink-0">
+                                        <span class="text-xs text-slate-500 dark:text-slate-300 tabular-nums">${escapeHtml(t('work_quota_remaining'))} ${b.remaining_pct}%</span>
+                                        ${_renderQuotaRing(b.remaining_pct)}
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>
+                `).join('');
+            } else {
+                bodyEl.innerHTML = `<p class="text-xs text-slate-400">${escapeHtml(q.error || t('work_quota_unavailable'))}</p>`;
+            }
+
+            if (localBar && data.local_usage) {
+                const u = data.local_usage;
+                localBar.innerHTML = `
+                    <span>${escapeHtml(t('work_usage_in'))}: <strong class="text-slate-700 dark:text-slate-200">${_formatTokenCount(u.input_tokens)}</strong></span>
+                    <span>${escapeHtml(t('work_usage_out'))}: <strong class="text-slate-700 dark:text-slate-200">${_formatTokenCount(u.output_tokens)}</strong></span>
+                    <span>${escapeHtml(t('work_usage_cache_hit'))}: <strong class="text-emerald-600 dark:text-emerald-400">${Number(u.cache_hit_rate || 0).toFixed(1)}%</strong></span>
+                    <span>${escapeHtml(t('work_usage_total'))}: <strong class="text-slate-700 dark:text-slate-200">${_formatTokenCount(u.total_tokens)}</strong></span>
+                `;
+            }
+        })
+        .catch(() => {});
+}
+
 function _renderWorkWorkerCard(w) {
     const isMaker = w.role === 'maker';
     const pct = Math.max(0, Math.min(100, Number(w.progress_pct || 0)));
@@ -494,6 +582,14 @@ function _renderWorkWorkerCard(w) {
             ? 'bg-emerald-500'
             : isMaker ? 'bg-primary-500' : 'bg-indigo-500';
     const roleLabel = isMaker ? '执行者' : '独立核对';
+    const hasTokens = Number(w.total_tokens || 0) > 0 || Number(w.input_tokens || 0) > 0;
+    const tokenHtml = hasTokens ? `
+        <div class="pt-1.5 border-t border-slate-200/70 dark:border-white/5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-slate-400 tabular-nums">
+            <span>${escapeHtml(t('work_usage_in'))} ${_formatTokenCount(w.input_tokens)}</span>
+            <span>${escapeHtml(t('work_usage_out'))} ${_formatTokenCount(w.output_tokens)}</span>
+            <span>${escapeHtml(t('work_usage_cache_hit'))} ${Number(w.cache_hit_rate || 0).toFixed(1)}%</span>
+        </div>
+    ` : '';
     return `
         <div class="p-3 rounded-lg border border-slate-200 dark:border-white/10 bg-canvas/60 space-y-2">
             <div class="flex items-center justify-between gap-2 text-xs">
@@ -507,6 +603,7 @@ function _renderWorkWorkerCard(w) {
                 <span class="truncate">${escapeHtml(w.output_summary || w.progress_label || w.status)}</span>
                 <span class="font-mono shrink-0">${pct}%</span>
             </div>
+            ${tokenHtml}
         </div>
     `;
 }
@@ -519,6 +616,14 @@ function _renderWorkRunCard(run) {
             : 'bg-primary-500/15 text-primary-600 dark:text-primary-300';
     const workers = Array.isArray(run.workers) ? run.workers : [];
     const artifacts = Array.isArray(run.artifacts) ? run.artifacts : [];
+    const usage = run.usage || {};
+    const runUsageHtml = Number(usage.total_tokens || 0) > 0 ? `
+        <span class="text-[11px] text-slate-400 tabular-nums">
+            ${escapeHtml(t('work_usage_in'))} ${_formatTokenCount(usage.input_tokens)} ·
+            ${escapeHtml(t('work_usage_out'))} ${_formatTokenCount(usage.output_tokens)} ·
+            ${escapeHtml(t('work_usage_cache_hit'))} ${Number(usage.cache_hit_rate || 0).toFixed(1)}%
+        </span>
+    ` : '';
     const artHtml = artifacts.map(a =>
         `<a href="${escapeHtml(a.url)}" target="_blank" rel="noopener" class="todos-btn-anim inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-primary-500/10 text-primary-600 dark:text-primary-300 text-xs font-medium hover:bg-primary-500/20"><i class="fas fa-arrow-up-right-from-square text-[10px]"></i>${escapeHtml(t('work_preview_html'))}</a>`
     ).join('');
@@ -529,7 +634,7 @@ function _renderWorkRunCard(run) {
                     <span class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(run.title)}</span>
                     <span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${statusCls}">${escapeHtml(run.status)}</span>
                 </div>
-                <div class="flex items-center gap-2">${artHtml}</div>
+                <div class="flex items-center gap-2">${runUsageHtml}${artHtml}</div>
             </header>
             <div class="grid md:grid-cols-2 gap-3">
                 ${workers.map(_renderWorkWorkerCard).join('')}
@@ -571,6 +676,7 @@ function loadWorkView() {
 
     const listEl = document.getElementById('work-runs-list');
     const emptyEl = document.getElementById('work-runs-empty');
+    loadWorkQuota(false);
     if (!listEl) return;
 
     fetch('/api/work/runs?limit=20')
