@@ -327,7 +327,7 @@ flowchart TD
 | 优先级 | Sprint | 核心内容 | 预计工期 | 里程碑 | 状态 |
 | :---: | :--- | :--- | :---: | :--- | :---: |
 | **P0** | **Sprint 1：主动闭环 MVP** | 独立 Todo 待办引擎、对话/Deep Dream 自动提 DDL、Electron 原生系统弹窗提醒、每晚 22:00 日报 / 周日周报自动复盘、待办一键派发内部 Agent 并跳转产物预览 | **5–7 人日**<br>（1–1.5 周） | **M1**：无需外部 SaaS，单靠 Navora 现有对话即可跑通主动闭环 | ✅ 已完成 |
-| **P0** | **Sprint 2：多源被动采集** | `agent/connectors/` 框架、`raw_events` / `sync_cursors`、首批 2–3 个高价值数据源（本地文档目录 / 飞书 / Gmail 或 GitHub）、规则预过滤 | **6–8 人日**<br>（约 1.5 周） | **M2**：后台静默增量采集日常数字足迹 | ⏳ 待开始 |
+| **P0** | **Sprint 2：多源被动采集** | `agent/connectors/` 框架、`raw_events` / `sync_cursors`、首批 3 个高频数据源（本地文档目录 / GitHub Issues & PR / 通用 IMAP 邮箱）、本地规则噪声预过滤与前端「数据源」面板 | **6–8 人日**<br>（约 1.5 周） | **M2**：后台静默增量采集日常数字足迹 | ✅ 已完成 |
 | **P0** | **Sprint 3：全源 Dreaming 与图谱** | 每 2 小时全源 Dreaming（三级漏斗）、SQLite 双时态实体关系表（`mem_entities` / `mem_relations` / `dream_runs`）、6 大分类记忆视图 + D3 人物关系图谱 + 原文/附件溯源 | **7–9 人日**<br>（1.5–2 周） | **M3**：真正实现“未开口，已着手”记忆与提醒体验 | ⏳ 待开始 |
 | **P1** | **Sprint 4：「Work」外部编排** | `agent/work/` 编排器、`git worktree` 隔离、外部 Coding Agent（Codex / Claude Code CLI / ACP）、Maker + Checker 双路核对进度看板、Navora Local MCP Server | **7–10 人日**<br>（1.5–2 周） | **M4**：一键派发双路协同交付与交叉核对 | ⏳ 待开始 |
 | **P2** | **Sprint 5：原生音频与交互打磨** | 录音目录监听、VAD 切片、`voice/multimodal_audio.py` 原生音频多模态接口、灵感自动归档与波形回听、侧边栏高频主视图收拢、（按需）macOS 打包适配 | **6–9 人日**<br>（1.5–2 周） | **M5**：完整对标视频全部核心体验 | ⏳ 待开始 |
@@ -345,6 +345,20 @@ flowchart TD
   - 路由契约检查（`tests/test_web_console_routing.py` + `check-router.mjs`）：`12/12 + all scenarios pass`
   - Web 前端 Node 测试（`node --test tests/web_*.test.cjs`）：`86/86 pass`
   - Electron 主进程 TypeScript 类型检查（`tsc -p tsconfig.main.json --noEmit`）：`0 errors`
+
+### 8.2 P0（Sprint 2）细分任务清单（已完成，2026-12-25 验收通过）
+
+- [x] **S2-1 Connectors 存储与基础框架**：新建 `agent/connectors/`（[`base.py`](../../agent/connectors/base.py)、[`store.py`](../../agent/connectors/store.py)、[`noise_filter.py`](../../agent/connectors/noise_filter.py)、[`runner.py`](../../agent/connectors/runner.py)），在 `assistant.db` 落地 `connector_configs` 与 `raw_events`（`(source, source_id)` 唯一去重索引 + 密钥脱敏）
+- [x] **S2-2 首批 3 个零风控高频数据源**：
+  - [`local_folder.py`](../../agent/connectors/local_folder.py)：本地文档/笔记目录按 `mtime:size` 游标增量扫描（`.md`/`.txt`/`.csv`/`.pdf`/`.docx`）
+  - [`github_connector.py`](../../agent/connectors/github_connector.py)：GitHub REST API v3 按 `since` 游标增量拉取 Issue/PR
+  - [`imap_connector.py`](../../agent/connectors/imap_connector.py)：通用 SSL IMAP 按 UID 游标增量拉取邮件正文与附件名（原生兼容 Gmail / QQ / 163 / Outlook）
+- [x] **S2-3 本地规则噪声预过滤与待办联动**：零 LLM 成本自动过滤过短消息、机器人播报（`dependabot[bot]` 等）与验证码/退订邮件；高价值新增事件自动触发待办/DDL 提取
+- [x] **S2-4 Web API 与前端「数据源」工作台**：新增 [`channel/web/api/connectors.py`](../../channel/web/api/connectors.py)（`/api/connectors/*`），在 `/todos/sources` 新增数据源配置、一键同步与最近采集事件流面板
+- [x] **S2-5 自动化测试与验收**：
+  - Python 单元测试（[`tests/test_connectors.py`](../../tests/test_connectors.py) + [`tests/test_todos_and_reviews.py`](../../tests/test_todos_and_reviews.py)）：`9/9 OK`
+  - 路由契约检查（`tests/test_web_console_routing.py` + `check-router.mjs`）：`12/12 + all scenarios pass`
+  - Web 前端 Node 测试（`node --test tests/web_*.test.cjs`）：`86/86 pass`
 
 ---
 

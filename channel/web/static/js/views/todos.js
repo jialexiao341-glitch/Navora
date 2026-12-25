@@ -20,6 +20,9 @@ function _todoSourceBadge(sourceType) {
         dreaming: { icon: 'fa-moon', label: t('todos_src_dreaming') },
         daily_summary: { icon: 'fa-brain', label: t('todos_src_memory') },
         chat: { icon: 'fa-message', label: t('todos_src_chat') },
+        local_folder: { icon: 'fa-folder-open', label: t('sources_type_local') },
+        github: { icon: 'fa-code-branch', label: 'GitHub' },
+        imap_email: { icon: 'fa-envelope', label: 'Email' },
         manual: { icon: 'fa-pen', label: t('todos_src_manual') },
     };
     const info = map[sourceType] || map.manual;
@@ -50,7 +53,7 @@ function _updateTodoBadges(counts) {
 }
 
 function switchTodosTab(tab) {
-    const allowed = ['today', 'inbox', 'reviews'];
+    const allowed = ['today', 'inbox', 'reviews', 'sources'];
     const target = allowed.indexOf(tab) !== -1 ? tab : 'today';
     todosActiveTab = target;
     routeNoteTab('todos', target);
@@ -64,13 +67,18 @@ function switchTodosTab(tab) {
     const quickAdd = document.getElementById('todos-quick-add');
     const listPane = document.getElementById('todos-list-pane');
     const reviewsPane = document.getElementById('todos-reviews-pane');
-    const isReviews = target === 'reviews';
-    if (quickAdd) quickAdd.classList.toggle('hidden', isReviews);
-    if (listPane) listPane.classList.toggle('hidden', isReviews);
-    if (reviewsPane) reviewsPane.classList.toggle('hidden', !isReviews);
+    const sourcesPane = document.getElementById('todos-sources-pane');
+    const isList = target === 'today' || target === 'inbox';
+    if (quickAdd) quickAdd.classList.toggle('hidden', !isList);
+    if (listPane) listPane.classList.toggle('hidden', !isList);
+    if (reviewsPane) reviewsPane.classList.toggle('hidden', target !== 'reviews');
+    if (sourcesPane) sourcesPane.classList.toggle('hidden', target !== 'sources');
 
-    if (isReviews) loadReviewsList();
-    else {
+    if (target === 'reviews') loadReviewsList();
+    else if (target === 'sources') {
+        loadConnectorsView();
+        loadSideReviewPreview();
+    } else {
         loadTodosList(target);
         loadSideReviewPreview();
     }
@@ -82,6 +90,7 @@ function loadTodosView(tab) {
 
 function refreshTodosView() {
     if (todosActiveTab === 'reviews') loadReviewsList();
+    else if (todosActiveTab === 'sources') loadConnectorsView();
     else {
         loadTodosList(todosActiveTab);
         loadSideReviewPreview();
@@ -445,6 +454,181 @@ function generateCurrentReview() {
 }
 
 let todoReminderPollStarted = false;
+
+function onConnectorTypeChange() {
+    const typeEl = document.getElementById('conn-type');
+    const kind = typeEl ? typeEl.value : 'local_folder';
+    const localEl = document.getElementById('conn-fields-local');
+    const ghEl = document.getElementById('conn-fields-github');
+    const imapEl = document.getElementById('conn-fields-imap');
+    if (localEl) localEl.classList.toggle('hidden', kind !== 'local_folder');
+    if (ghEl) ghEl.classList.toggle('hidden', kind !== 'github');
+    if (imapEl) imapEl.classList.toggle('hidden', kind !== 'imap_email');
+}
+
+function submitNewConnector(event) {
+    event.preventDefault();
+    const typeEl = document.getElementById('conn-type');
+    const nameEl = document.getElementById('conn-name');
+    const intervalEl = document.getElementById('conn-interval');
+    const statusEl = document.getElementById('conn-form-status');
+    const kind = typeEl ? typeEl.value : 'local_folder';
+    const name = nameEl ? nameEl.value.trim() : '';
+    if (!name) return;
+
+    const config = {};
+    if (kind === 'local_folder') {
+        config.path = (document.getElementById('conn-local-path')?.value || '').trim();
+    } else if (kind === 'github') {
+        config.repos = (document.getElementById('conn-gh-repos')?.value || '').trim();
+        config.token = (document.getElementById('conn-gh-token')?.value || '').trim();
+    } else if (kind === 'imap_email') {
+        config.host = (document.getElementById('conn-imap-host')?.value || '').trim();
+        config.username = (document.getElementById('conn-imap-user')?.value || '').trim();
+        config.password = (document.getElementById('conn-imap-pass')?.value || '').trim();
+    }
+
+    fetch('/api/connectors', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            connector_type: kind,
+            name: name,
+            sync_interval_minutes: Number(intervalEl?.value || 30),
+            config: config,
+        }),
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.status === 'success') {
+                if (nameEl) nameEl.value = '';
+                if (statusEl) statusEl.textContent = t('sources_added');
+                loadConnectorsView();
+            } else if (statusEl) {
+                statusEl.textContent = (data && data.message) || 'Error';
+            }
+        })
+        .catch(() => {});
+}
+
+function _renderConnectorCard(c) {
+    const icon = c.connector_type === 'github'
+        ? 'fa-code-branch'
+        : c.connector_type === 'imap_email'
+            ? 'fa-envelope'
+            : 'fa-folder-open';
+    const statusCls = c.last_status === 'error'
+        ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+        : c.last_status === 'ok'
+            ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+            : 'bg-slate-500/15 text-slate-500';
+    const summary = c.connector_type === 'local_folder'
+        ? (c.config?.path || '')
+        : c.connector_type === 'github'
+            ? (c.config?.repos || '')
+            : `${c.config?.username || ''} @ ${c.config?.host || ''}`;
+    return `
+        <div class="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-panel flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                    <i class="fas ${icon} text-xs text-primary-500"></i>
+                    <span class="text-sm font-medium text-slate-800 dark:text-slate-100">${escapeHtml(c.name)}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[11px] font-medium ${statusCls}">${escapeHtml(c.last_status || 'idle')}</span>
+                    <span class="text-[11px] text-slate-400">${escapeHtml(String(c.sync_interval_minutes || 30))}m</span>
+                </div>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 truncate">${escapeHtml(summary)}</p>
+                ${c.last_error ? `<p class="text-xs text-rose-500 mt-1">${escapeHtml(c.last_error)}</p>` : ''}
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button type="button" onclick="syncConnectorNow('${escapeHtml(c.id)}', this)"
+                        class="px-2.5 py-1.5 rounded-lg bg-primary-500 hover:bg-primary-600 text-white text-xs font-medium cursor-pointer inline-flex items-center gap-1">
+                    <i class="fas fa-rotate text-[10px]"></i>${escapeHtml(t('sources_sync_now'))}
+                </button>
+                <button type="button" onclick="deleteConnectorItem('${escapeHtml(c.id)}')"
+                        class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer">
+                    <i class="fas fa-trash text-xs"></i>
+                </button>
+            </div>
+        </div>
+    `;
+}
+
+function loadConnectorsView() {
+    const listEl = document.getElementById('connectors-list');
+    const emptyEl = document.getElementById('connectors-empty');
+    const eventsEl = document.getElementById('connectors-events-list');
+    const statsEl = document.getElementById('connectors-events-stats');
+    if (!listEl) return;
+
+    fetch('/api/connectors')
+        .then(r => r.json())
+        .then(data => {
+            const items = (data && data.status === 'success' && Array.isArray(data.connectors)) ? data.connectors : [];
+            if (!items.length) {
+                listEl.innerHTML = '';
+                if (emptyEl) { emptyEl.classList.remove('hidden'); emptyEl.classList.add('flex'); }
+            } else {
+                if (emptyEl) { emptyEl.classList.add('hidden'); emptyEl.classList.remove('flex'); }
+                listEl.innerHTML = items.map(_renderConnectorCard).join('');
+            }
+            if (statsEl && data && data.stats) {
+                const s = data.stats;
+                statsEl.textContent = `${s.total || 0} total · ${s.pending || 0} pending · ${s.ignored || 0} filtered`;
+            }
+        })
+        .catch(() => {});
+
+    if (eventsEl) {
+        fetch('/api/connectors/events?limit=20')
+            .then(r => r.json())
+            .then(data => {
+                const evs = (data && data.status === 'success' && Array.isArray(data.events)) ? data.events : [];
+                if (!evs.length) {
+                    eventsEl.innerHTML = `<p class="text-xs text-slate-400 py-3">${escapeHtml(t('sources_events_empty'))}</p>`;
+                    return;
+                }
+                eventsEl.innerHTML = evs.map(ev => `
+                    <div class="p-2.5 rounded-lg border border-slate-200 dark:border-white/10 bg-panel flex items-center justify-between gap-2 text-xs">
+                        <div class="min-w-0 flex-1">
+                            <span class="font-medium text-slate-700 dark:text-slate-200">${escapeHtml(ev.title || '(untitled)')}</span>
+                            <span class="text-slate-400 ml-2">${escapeHtml(ev.source)}</span>
+                        </div>
+                        <span class="px-1.5 py-0.5 rounded text-[10px] ${ev.dream_status === 'ignored' ? 'bg-slate-200/70 dark:bg-white/10 text-slate-500' : 'bg-primary-500/15 text-primary-600 dark:text-primary-300'}">
+                            ${escapeHtml(ev.filter_reason || ev.dream_status)}
+                        </span>
+                    </div>
+                `).join('');
+            })
+            .catch(() => {});
+    }
+}
+
+function syncConnectorNow(cid, btn) {
+    if (btn) btn.disabled = true;
+    fetch('/api/connectors/sync', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: cid }),
+    })
+        .then(r => r.json())
+        .then(() => {
+            loadConnectorsView();
+            loadTodosList('today');
+        })
+        .catch(() => {})
+        .finally(() => { if (btn) btn.disabled = false; });
+}
+
+function deleteConnectorItem(cid) {
+    fetch('/api/connectors/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: cid }),
+    })
+        .then(r => r.json())
+        .then(() => loadConnectorsView())
+        .catch(() => {});
+}
 
 function startTodoReminderPolling() {
     if (todoReminderPollStarted) return;

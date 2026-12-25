@@ -28,6 +28,10 @@ from channel.web.api.chat import (  # noqa: F401
     CancelHandler, MessageHandler, PollHandler, StreamHandler,
 )
 from channel.web.api.config import ConfigHandler, ExternalApiHandler  # noqa: F401
+from channel.web.api.connectors import (  # noqa: F401
+    ConnectorDeleteHandler, ConnectorEventsHandler, ConnectorsHandler,
+    ConnectorSyncHandler, ConnectorUpdateHandler,
+)
 from channel.web.api.files import (  # noqa: F401
     FileRevealHandler, FileServeHandler, PreviewHandler, UploadHandler, UploadsHandler,
     VoiceAsrHandler, VoiceTtsHandler,
@@ -201,6 +205,11 @@ URLS = (
     '/api/todos', 'TodosHandler',
     '/api/reviews/generate', 'ReviewGenerateHandler',
     '/api/reviews', 'ReviewsHandler',
+    '/api/connectors/events', 'ConnectorEventsHandler',
+    '/api/connectors/sync', 'ConnectorSyncHandler',
+    '/api/connectors/update', 'ConnectorUpdateHandler',
+    '/api/connectors/delete', 'ConnectorDeleteHandler',
+    '/api/connectors', 'ConnectorsHandler',
     '/api/agents', 'AgentsHandler',
     '/api/agents/([^/]+)/avatar', 'AgentAvatarHandler',
     '/api/agents/([^/]+)/files/([^/]+)', 'AgentCoreFileHandler',
