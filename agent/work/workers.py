@@ -228,17 +228,32 @@ def run_external_cli(
         "total_tokens": 0,
     }
     if engine == "antigravity_cli":
-        cmd = [_find_agy_cli() or "agy", "-p", prompt, "--output-format", "json"]
+        cmd = [
+            _find_agy_cli() or "agy",
+            "-p",
+            prompt,
+            "--output-format",
+            "json",
+            "--mode",
+            "accept-edits",
+        ]
     elif engine == "gemini_cli":
         cmd = [shutil.which("gemini") or "gemini", "-p", prompt, "--output-format", "json"]
     else:
         return False, "Unsupported external engine", "", empty_usage
 
-    on_progress(15, f"启动 {engine}…")
+    engine_label = "Antigravity" if engine == "antigravity_cli" else "Gemini CLI"
+    on_progress(15, f"启动 {engine_label}…")
     try:
+        import threading
+        import time
+
+        started = time.time()
+        done_evt = threading.Event()
         proc = subprocess.Popen(
             cmd,
             cwd=str(workdir),
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
@@ -246,7 +261,31 @@ def run_external_cli(
             errors="replace",
             env=build_cli_env(),
         )
-        stdout_text, stderr_text = proc.communicate(timeout=timeout_seconds)
+
+        def _heartbeat() -> None:
+            while not done_evt.wait(2.0):
+                elapsed = int(time.time() - started)
+                html_files = list(workdir.glob("*.html"))
+                if html_files:
+                    pct = min(92, 80 + elapsed // 10)
+                    on_progress(pct, f"{engine_label} 已生成 {html_files[0].name}，收尾中… ({elapsed}s)")
+                else:
+                    # Smooth asymptotic progress from 20% to 78% while agent works
+                    pct = min(78, 20 + int(elapsed * 1.4))
+                    on_progress(pct, f"{engine_label} 思考与生成中… ({elapsed}s)")
+
+        hb = threading.Thread(target=_heartbeat, daemon=True)
+        hb.start()
+        try:
+            stdout_text, stderr_text = proc.communicate(timeout=timeout_seconds)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            stdout_text, stderr_text = proc.communicate()
+            return False, f"{engine_label} 执行超时（>{timeout_seconds}s）", (stderr_text or stdout_text or "")[-4000:], empty_usage
+        finally:
+            done_evt.set()
+            hb.join(timeout=0.5)
+
         rc = proc.returncode
         resp_text, usage = _parse_cli_json_usage(stdout_text or "")
         summary_src = resp_text or (stdout_text or "").strip() or (stderr_text or "").strip()
