@@ -52,9 +52,56 @@ class MemorySearchTool(BaseTool):
         from config import conf
         if conf().get("knowledge", True):
             self.description = (
-                "Search agent's long-term memory and knowledge base using semantic and keyword search. "
-                "Use this to recall past conversations, preferences, and knowledge pages."
+                "Search agent's long-term memory, knowledge base, bi-temporal entity/relation graph, "
+                "and audio ideas using semantic and keyword search. Use this to recall past conversations, "
+                "project owners, blockers, commitments, preferences, and knowledge pages."
             )
+
+    def _search_graph_section(self, query: str, max_results: int) -> list:
+        """Query local bi-temporal entity graph and audio ideas (GraphRAG augmentation)."""
+        try:
+            from pathlib import Path
+            from agent.memory.dream_pipeline import get_graph_store
+
+            ws_raw = None
+            if getattr(self.memory_manager, "config", None) is not None:
+                ws_raw = self.memory_manager.config.get_workspace()
+            ws = Path(ws_raw) if ws_raw else None
+            ctx = get_graph_store(ws).search_graph_context(query, limit=min(6, max(3, int(max_results or 6))))
+        except Exception:
+            return []
+
+        entities = ctx.get("entities") or []
+        facts = ctx.get("facts") or []
+        ideas = ctx.get("audio_ideas") or []
+        if not entities and not facts and not ideas:
+            return []
+
+        lines = ["\n[Entity Graph & Bi-temporal Facts]"]
+        for f in facts:
+            state = "historical" if f.get("invalid_at") else "active"
+            src = f.get("src_name") or ""
+            dst = f.get("dst_name") or ""
+            rel = f.get("relation_type") or "related_to"
+            fact_text = f.get("fact") or f.get("evidence_excerpt") or ""
+            url = f.get("evidence_url") or ""
+            line = f"- ({state}) {src} --[{rel}]--> {dst}: {fact_text}"
+            if url:
+                line += f" (source: {url})"
+            lines.append(line)
+        if not facts and entities:
+            for e in entities[:4]:
+                aliases = f" ({', '.join(e.get('aliases') or [])})" if e.get("aliases") else ""
+                lines.append(f"- [{e.get('category')}] {e.get('name')}{aliases}: {e.get('summary') or ''}")
+        if ideas:
+            lines.append("\n[Audio Ideas]")
+            for idea in ideas:
+                proj = f" [{idea.get('matched_project_name')}]" if idea.get("matched_project_name") else ""
+                lines.append(
+                    f"- {idea.get('title')}{proj} ({idea.get('tone_tag') or 'neutral'}): "
+                    f"{idea.get('idea_summary') or ''}"
+                )
+        return lines
     
     def execute(self, args: dict):
         """
@@ -85,8 +132,9 @@ class MemorySearchTool(BaseTool):
                 min_score=min_score,
                 include_shared=True
             ))
+            graph_lines = self._search_graph_section(query, max_results)
             
-            if not results:
+            if not results and not graph_lines:
                 # Return clear message that no memories exist yet
                 # This prevents infinite retry loops
                 return ToolResult.success(
@@ -96,19 +144,23 @@ class MemorySearchTool(BaseTool):
                 )
             
             # Format results
-            output = [f"Found {len(results)} relevant memories:\n"]
+            output = []
+            if results:
+                output.append(f"Found {len(results)} relevant memories:\n")
 
-            # The knowledge section of the prompt names this root too, but it is
-            # skipped entirely when there is no index.md, and these paths are
-            # useless to a reader who does not know what they are relative to.
-            hint = self._knowledge_root_hint(results)
-            if hint:
-                output.append(hint)
-            
-            for i, result in enumerate(results, 1):
-                output.append(f"\n{i}. {result.path} (lines {result.start_line}-{result.end_line})")
-                output.append(f"   Score: {result.score:.3f}")
-                output.append(f"   Snippet: {result.snippet}")
+                # The knowledge section of the prompt names this root too, but it is
+                # skipped entirely when there is no index.md, and these paths are
+                # useless to a reader who does not know what they are relative to.
+                hint = self._knowledge_root_hint(results)
+                if hint:
+                    output.append(hint)
+                
+                for i, result in enumerate(results, 1):
+                    output.append(f"\n{i}. {result.path} (lines {result.start_line}-{result.end_line})")
+                    output.append(f"   Score: {result.score:.3f}")
+                    output.append(f"   Snippet: {result.snippet}")
+            if graph_lines:
+                output.extend(graph_lines)
             
             return ToolResult.success("\n".join(output))
             

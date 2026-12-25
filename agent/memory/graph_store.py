@@ -407,9 +407,146 @@ class MemoryGraphStore:
             "latest_dream": self.latest_dream_run(),
         }
 
+    def update_entity(
+        self,
+        entity_id: str,
+        *,
+        name: Optional[str] = None,
+        category: Optional[str] = None,
+        summary: Optional[str] = None,
+        aliases: Optional[List[str]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """Update an entity's name, category, summary, or aliases."""
+        with self._lock, self._connect() as conn:
+            row = conn.execute("SELECT * FROM mem_entities WHERE id = ?", (entity_id,)).fetchone()
+            if row is None:
+                return None
+            sets: List[str] = []
+            params: List[Any] = []
+            if name is not None:
+                clean = " ".join(str(name).split())[:100]
+                if not clean:
+                    raise ValueError("entity name cannot be empty")
+                sets.extend(["name = ?", "norm_name = ?"])
+                params.extend([clean, _norm_name(clean)])
+            if category is not None:
+                if category not in ENTITY_CATEGORIES:
+                    raise ValueError(f"invalid category: {category}")
+                sets.append("category = ?")
+                params.append(category)
+            if summary is not None:
+                sets.append("summary = ?")
+                params.append(str(summary).strip()[:400])
+            if aliases is not None:
+                clean_aliases = [str(a).strip() for a in aliases if str(a).strip()]
+                sets.append("aliases_json = ?")
+                params.append(json.dumps(list(dict.fromkeys(clean_aliases)), ensure_ascii=False))
+            if not sets:
+                return self._entity_row(row)
+            sets.append("updated_at = ?")
+            params.append(time.time())
+            params.append(entity_id)
+            conn.execute(f"UPDATE mem_entities SET {', '.join(sets)} WHERE id = ?", params)
+            updated = conn.execute("SELECT * FROM mem_entities WHERE id = ?", (entity_id,)).fetchone()
+        return self._entity_row(updated) if updated else None
+
+    def delete_entity(self, entity_id: str) -> bool:
+        """Delete an entity and all relations incident to it."""
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                "DELETE FROM mem_relations WHERE src_entity_id = ? OR dst_entity_id = ?",
+                (entity_id, entity_id),
+            )
+            cur = conn.execute("DELETE FROM mem_entities WHERE id = ?", (entity_id,))
+            return cur.rowcount > 0
+
+    def merge_entities(self, source_id: str, target_id: str) -> Optional[Dict[str, Any]]:
+        """Merge source_id into target_id, migrating aliases, mention_count, and relations."""
+        if not source_id or not target_id or source_id == target_id:
+            raise ValueError("source_id and target_id must be distinct")
+        with self._lock, self._connect() as conn:
+            src_row = conn.execute("SELECT * FROM mem_entities WHERE id = ?", (source_id,)).fetchone()
+            dst_row = conn.execute("SELECT * FROM mem_entities WHERE id = ?", (target_id,)).fetchone()
+            if src_row is None or dst_row is None:
+                return None
+            src = self._entity_row(src_row)
+            dst = self._entity_row(dst_row)
+
+            merged_aliases = list(dst["aliases"])
+            for cand in [src["name"], *src["aliases"]]:
+                if cand and cand != dst["name"] and cand not in merged_aliases:
+                    merged_aliases.append(cand)
+            new_summary = dst["summary"] or src["summary"]
+            new_mentions = int(dst.get("mention_count") or 1) + int(src.get("mention_count") or 1)
+            conn.execute(
+                """
+                UPDATE mem_entities
+                SET aliases_json = ?, summary = ?, mention_count = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    json.dumps(merged_aliases, ensure_ascii=False),
+                    new_summary[:400],
+                    new_mentions,
+                    time.time(),
+                    target_id,
+                ),
+            )
+
+            # Re-point relations from source -> target; drop self-loops and duplicate facts
+            rel_rows = conn.execute(
+                "SELECT * FROM mem_relations WHERE src_entity_id = ? OR dst_entity_id = ?",
+                (source_id, source_id),
+            ).fetchall()
+            for r in rel_rows:
+                new_src = target_id if r["src_entity_id"] == source_id else r["src_entity_id"]
+                new_dst = target_id if r["dst_entity_id"] == source_id else r["dst_entity_id"]
+                if new_src == new_dst:
+                    conn.execute("DELETE FROM mem_relations WHERE id = ?", (r["id"],))
+                    continue
+                dup = conn.execute(
+                    """
+                    SELECT id FROM mem_relations
+                    WHERE src_entity_id = ? AND dst_entity_id = ? AND relation_type = ? AND fact = ? AND id != ?
+                    LIMIT 1
+                    """,
+                    (new_src, new_dst, r["relation_type"], r["fact"], r["id"]),
+                ).fetchone()
+                if dup is not None:
+                    conn.execute("DELETE FROM mem_relations WHERE id = ?", (r["id"],))
+                else:
+                    conn.execute(
+                        "UPDATE mem_relations SET src_entity_id = ?, dst_entity_id = ? WHERE id = ?",
+                        (new_src, new_dst, r["id"]),
+                    )
+
+            conn.execute("DELETE FROM mem_entities WHERE id = ?", (source_id,))
+            updated = conn.execute("SELECT * FROM mem_entities WHERE id = ?", (target_id,)).fetchone()
+        return self._entity_row(updated) if updated else None
+
+    def _extract_query_terms(self, query: str) -> List[str]:
+        """Extract English words and CJK tokens/bigrams for natural-language queries."""
+        raw = (query or "").strip().lower()
+        if not raw:
+            return []
+        terms: List[str] = []
+        # 1. Alphanumeric words
+        for w in re.findall(r"[a-z0-9_.\-]{2,}", raw):
+            if w not in terms:
+                terms.append(w)
+        # 2. CJK runs: add full run (if short) plus sliding 2-grams for Chinese QA
+        for run in re.findall(r"[\u4e00-\u9fff]{2,}", raw):
+            if len(run) <= 4 and run not in terms:
+                terms.append(run)
+            for i in range(len(run) - 1):
+                bg = run[i : i + 2]
+                if bg not in terms:
+                    terms.append(bg)
+        return terms[:24]
+
     def query_facts(self, query: str, limit: int = 10) -> List[Dict[str, Any]]:
-        """Retrieve active & historical facts matching a natural-language keyword query."""
-        tokens = [t for t in re.split(r"[\s,，。？?、]+", (query or "").strip()) if len(t) >= 2]
+        """Retrieve active & historical facts matching a natural-language query."""
+        tokens = self._extract_query_terms(query)
         if not tokens:
             return []
         with self._lock, self._connect() as conn:
@@ -426,8 +563,52 @@ class MemoryGraphStore:
         scored: List[Tuple[int, Dict[str, Any]]] = []
         for r in rows:
             blob = f"{r['src_name'] or ''} {r['dst_name'] or ''} {r['fact'] or ''} {r['evidence_excerpt'] or ''}".lower()
-            score = sum(1 for tok in tokens if tok.lower() in blob)
+            score = sum(1 for tok in tokens if tok in blob)
             if score > 0:
                 scored.append((score, dict(r)))
         scored.sort(key=lambda pair: (-pair[0], pair[1]["invalid_at"] is not None, -pair[1]["valid_at"]))
         return [item for _, item in scored[:limit]]
+
+    def search_graph_context(self, query: str, limit: int = 6) -> Dict[str, Any]:
+        """Search entities, bi-temporal facts, and audio ideas for GraphRAG augmentation."""
+        tokens = self._extract_query_terms(query)
+        if not tokens:
+            return {"entities": [], "facts": [], "audio_ideas": []}
+
+        facts = self.query_facts(query, limit=limit)
+        with self._lock, self._connect() as conn:
+            ent_rows = conn.execute(
+                "SELECT * FROM mem_entities WHERE status = 'active' ORDER BY mention_count DESC, updated_at DESC LIMIT 200"
+            ).fetchall()
+            audio_rows: List[sqlite3.Row] = []
+            has_audio = conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table' AND name='audio_ideas'"
+            ).fetchone()
+            if has_audio:
+                audio_rows = conn.execute(
+                    "SELECT * FROM audio_ideas ORDER BY created_at DESC LIMIT 60"
+                ).fetchall()
+
+        ent_scored: List[Tuple[int, Dict[str, Any]]] = []
+        for row in ent_rows:
+            e = self._entity_row(row)
+            blob = f"{e['name']} {' '.join(e['aliases'])} {e['summary']}".lower()
+            score = sum(1 for tok in tokens if tok in blob)
+            if score > 0:
+                ent_scored.append((score, e))
+        ent_scored.sort(key=lambda p: (-p[0], -int(p[1].get("mention_count") or 0)))
+
+        audio_scored: List[Tuple[int, Dict[str, Any]]] = []
+        for row in audio_rows:
+            d = dict(row)
+            blob = f"{d.get('title') or ''} {d.get('idea_summary') or ''} {d.get('transcript') or ''} {d.get('matched_project_name') or ''}".lower()
+            score = sum(1 for tok in tokens if tok in blob)
+            if score > 0:
+                audio_scored.append((score, d))
+        audio_scored.sort(key=lambda p: (-p[0], -float(p[1].get("created_at") or 0)))
+
+        return {
+            "entities": [e for _, e in ent_scored[:limit]],
+            "facts": facts,
+            "audio_ideas": [a for _, a in audio_scored[: min(4, limit)]],
+        }

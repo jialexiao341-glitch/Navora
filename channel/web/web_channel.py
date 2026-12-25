@@ -60,8 +60,9 @@ from channel.web.api.memory import (  # noqa: F401
     MemoryIndexRebuildHandler, MemoryIndexStatusHandler, MemorySearchHandler,
 )
 from channel.web.api.memory_graph import (  # noqa: F401
-    MemoryDreamRunHandler, MemoryEntityDetailHandler,
-    MemoryGraphHandler, MemoryGraphQueryHandler,
+    MemoryDreamRunHandler, MemoryEntityDeleteHandler,
+    MemoryEntityDetailHandler, MemoryEntityMergeHandler,
+    MemoryEntityUpdateHandler, MemoryGraphHandler, MemoryGraphQueryHandler,
 )
 from channel.web.api.menu import MenuHandler  # noqa: F401
 from channel.web.api.models import ModelsHandler  # noqa: F401
@@ -192,6 +193,9 @@ URLS = (
     '/api/memory/graph/query', 'MemoryGraphQueryHandler',
     '/api/memory/graph', 'MemoryGraphHandler',
     '/api/memory/dream/run', 'MemoryDreamRunHandler',
+    '/api/memory/entity/update', 'MemoryEntityUpdateHandler',
+    '/api/memory/entity/delete', 'MemoryEntityDeleteHandler',
+    '/api/memory/entity/merge', 'MemoryEntityMergeHandler',
     '/api/memory/entity', 'MemoryEntityDetailHandler',
     '/api/knowledge/list', 'KnowledgeListHandler',
     '/api/knowledge/read', 'KnowledgeReadHandler',

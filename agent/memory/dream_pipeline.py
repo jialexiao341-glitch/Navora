@@ -32,13 +32,40 @@ _PERSON_STOPWORDS = frozenset({
     "我们", "大家", "今天", "明天", "需要", "已经", "负责", "新增", "更新", "持续",
     "支持", "完善", "修复", "合并", "直接", "自动", "完成", "开始", "继续", "准备",
     "用户", "系统", "任务", "项目", "接口", "功能", "文档", "代码", "测试", "配置",
+    "重构", "优化", "拆分", "移除", "清理", "实现", "调整", "统一", "精简", "补齐",
+    "接入", "切换", "增加", "删除", "修改", "升级", "处理", "提升", "启用", "禁用",
 })
+_PERSON_NOISE_SUBSTRINGS = (
+    "新增", "更新", "修复", "重构", "优化", "完善", "支持", "拆分", "合并", "移除",
+    "清理", "实现", "调整", "统一", "精简", "补齐", "接入", "持续", "自动", "系统",
+    "模块", "接口", "配置", "功能", "页面", "视图", "数据", "任务", "待办", "记忆",
+    "图谱", "看板", "音频", "脚本", "版本", "测试", "文档", "主题", "样式", "布局",
+    "通道", "引擎", "额度", "缓存", "通知", "弹窗", "复盘", "助手", "助理", "收件",
+)
 _PERSON_ASSIGN_RE = re.compile(
     r"(?:^|[\s,，。：:；;（(\-])([\u4e00-\u9fff]{2,3}|[A-Z][a-z]{2,15})(?:负责|主导|跟进|打样|owns|leads)"
 )
 _EMAIL_NAME_RE = re.compile(r'^"?([^"<@]{2,40})"?\s*<([^>]+)>')
 _SCHEDULE_CUE_RE = re.compile(r"(评审|会议|截止|DDL|周[一二三四五六日天]|明天|下周|meeting|review)", re.IGNORECASE)
 _LIFE_CUE_RE = re.compile(r"(健身|体检|旅行|家人|买菜|天气|热汤|休假|生日|生活)", re.IGNORECASE)
+
+
+def _is_valid_person_name(name: str) -> bool:
+    """Filter out Chinese verb/technical phrases mistakenly captured as person names."""
+    clean = (name or "").strip()
+    if len(clean) < 2 or len(clean) > 40:
+        return False
+    if clean in _PERSON_STOPWORDS:
+        return False
+    if clean.isdigit():
+        return False
+    # Reject Chinese phrases containing common engineering/commit action words
+    if any("\u4e00" <= ch <= "\u9fff" for ch in clean):
+        if len(clean) > 4:
+            return False
+        if any(sub in clean for sub in _PERSON_NOISE_SUBSTRINGS):
+            return False
+    return True
 
 
 def get_graph_store(workspace_dir: Optional[Path] = None) -> MemoryGraphStore:
@@ -177,16 +204,18 @@ def run_full_source_dream(
             person_entities.append(pent)
             nodes_updated += 1
 
-        for m in _PERSON_ASSIGN_RE.finditer(combined):
-            mentioned_name = m.group(1).strip()
-            if mentioned_name in _PERSON_STOPWORDS:
-                continue
-            pent, _ = graph.upsert_entity(
-                "person", mentioned_name, summary=excerpt, now_ts=occurred_at
-            )
-            if not any(p["id"] == pent["id"] for p in person_entities):
-                person_entities.append(pent)
-                nodes_updated += 1
+        # Skip regex person mining on raw git commit messages (author field is already authoritative)
+        if ev.get("event_type") != "github_commit":
+            for m in _PERSON_ASSIGN_RE.finditer(combined):
+                mentioned_name = m.group(1).strip()
+                if not _is_valid_person_name(mentioned_name):
+                    continue
+                pent, _ = graph.upsert_entity(
+                    "person", mentioned_name, summary=excerpt, now_ts=occurred_at
+                )
+                if not any(p["id"] == pent["id"] for p in person_entities):
+                    person_entities.append(pent)
+                    nodes_updated += 1
 
         # 3. Topic / Schedule / Life entity if no project was matched
         target_ent = project_ent

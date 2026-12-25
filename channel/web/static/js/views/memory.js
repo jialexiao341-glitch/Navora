@@ -689,13 +689,42 @@ function loadMemoryEntityDetail(entityId) {
             const e = data.entity;
             const rels = Array.isArray(e.relations) ? e.relations : [];
             const aliases = Array.isArray(e.aliases) && e.aliases.length ? ` (${e.aliases.join(', ')})` : '';
+            const otherNodes = (_memoryGraphNodesCache || []).filter(n => n.id !== e.id);
+            const mergeOptions = otherNodes.map(n =>
+                `<option value="${escapeHtml(n.id)}">${escapeHtml(n.name)} (${escapeHtml(n.category)})</option>`
+            ).join('');
             box.innerHTML = `
-                <div class="todos-fade-in pb-3 border-b border-slate-200 dark:border-white/10">
+                <div class="todos-fade-in pb-3 border-b border-slate-200 dark:border-white/10 space-y-2">
                     <div class="flex items-center justify-between gap-2">
-                        <span class="text-sm font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(e.name + aliases)}</span>
-                        <span class="px-2 py-0.5 rounded text-[10px] uppercase font-medium bg-primary-500/15 text-primary-600 dark:text-primary-300">${escapeHtml(e.category)}</span>
+                        <span class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(e.name + aliases)}</span>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <span class="px-2 py-0.5 rounded text-[10px] uppercase font-medium bg-primary-500/15 text-primary-600 dark:text-primary-300">${escapeHtml(e.category)}</span>
+                            <button type="button" onclick="renameMemoryEntity('${escapeHtml(e.id)}', '${escapeHtml(e.name)}')" title="重命名实体"
+                                    class="p-1 rounded text-slate-400 hover:text-primary-500 hover:bg-primary-500/10 cursor-pointer transition-colors">
+                                <i class="fas fa-pen text-[11px]"></i>
+                            </button>
+                            ${otherNodes.length ? `
+                            <button type="button" onclick="toggleMemoryEntityMergeRow()" title="合并到其他实体"
+                                    class="p-1 rounded text-slate-400 hover:text-indigo-500 hover:bg-indigo-500/10 cursor-pointer transition-colors">
+                                <i class="fas fa-code-merge text-[11px]"></i>
+                            </button>` : ''}
+                            <button type="button" onclick="deleteMemoryEntity('${escapeHtml(e.id)}', '${escapeHtml(e.name)}')" title="删除实体"
+                                    class="p-1 rounded text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer transition-colors">
+                                <i class="fas fa-trash text-[11px]"></i>
+                            </button>
+                        </div>
                     </div>
-                    ${e.summary ? `<p class="text-xs text-slate-500 dark:text-slate-400 mt-1">${escapeHtml(e.summary)}</p>` : ''}
+                    ${otherNodes.length ? `
+                    <div id="memory-entity-merge-row" class="hidden flex items-center gap-1.5 pt-1">
+                        <select id="memory-entity-merge-target" class="flex-1 min-w-0 px-2 py-1 rounded-lg bg-canvas border border-slate-200 dark:border-white/10 text-xs">
+                            ${mergeOptions}
+                        </select>
+                        <button type="button" onclick="confirmMergeMemoryEntity('${escapeHtml(e.id)}')"
+                                class="px-2.5 py-1 rounded-lg bg-primary-500 hover:bg-primary-600 text-white text-[11px] font-medium cursor-pointer shrink-0">
+                            合并
+                        </button>
+                    </div>` : ''}
+                    ${e.summary ? `<p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(e.summary)}</p>` : ''}
                 </div>
                 <div class="space-y-2">
                     ${rels.length ? rels.map(r => {
@@ -715,6 +744,66 @@ function loadMemoryEntityDetail(entityId) {
                     }).join('') : `<p class="text-slate-400">${escapeHtml(t('graph_no_relations'))}</p>`}
                 </div>
             `;
+        })
+        .catch(() => {});
+}
+
+function renameMemoryEntity(entityId, currentName) {
+    const next = window.prompt('请输入新的实体名称：', currentName || '');
+    if (next === null) return;
+    const trimmed = next.trim();
+    if (!trimmed || trimmed === currentName) return;
+    fetch('/api/memory/entity/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: entityId, name: trimmed }),
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.status === 'success') {
+                loadMemoryGraphView();
+                setTimeout(() => loadMemoryEntityDetail(entityId), 150);
+            }
+        })
+        .catch(() => {});
+}
+
+function toggleMemoryEntityMergeRow() {
+    const row = document.getElementById('memory-entity-merge-row');
+    if (row) row.classList.toggle('hidden');
+}
+
+function confirmMergeMemoryEntity(sourceId) {
+    const sel = document.getElementById('memory-entity-merge-target');
+    const targetId = sel ? sel.value : '';
+    if (!targetId || targetId === sourceId) return;
+    fetch('/api/memory/entity/merge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source_id: sourceId, target_id: targetId }),
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.status === 'success') {
+                loadMemoryGraphView();
+                setTimeout(() => loadMemoryEntityDetail(targetId), 150);
+            }
+        })
+        .catch(() => {});
+}
+
+function deleteMemoryEntity(entityId, entityName) {
+    if (!window.confirm(`确定删除实体「${entityName || entityId}」及其关联关系？`)) return;
+    fetch('/api/memory/entity/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: entityId }),
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.status === 'success') {
+                loadMemoryGraphView();
+            }
         })
         .catch(() => {});
 }

@@ -147,6 +147,69 @@ class TestMemoryGraphAndDreamPipeline(unittest.TestCase):
             self.assertEqual(q_body["status"], "success")
             self.assertGreaterEqual(len(q_body["facts"]), 1)
 
+    def test_commit_noise_filtering_entity_crud_and_graphrag_search(self):
+        from agent.tools.memory.memory_search import MemorySearchTool
+
+        cstore = get_connector_store(self.workspace)
+        conn = cstore.create_connector("github", "Navora", {"repos": "jialexiao341-glitch/Navora"})
+        # Previously "新增持续跟进" and "更新跟进" mistakenly created PERSON entities
+        cstore.ingest_event(
+            conn["id"],
+            RawEventDraft(
+                source="github",
+                source_id="jialexiao341-glitch/Navora@noisy1",
+                event_type="github_commit",
+                title="[jialexiao341-glitch/Navora] feat(assistant): 新增持续跟进与助理收件箱",
+                content="feat(assistant): 新增持续跟进与助理收件箱",
+                author="jialexiao341-glitch",
+                url="https://github.com/jialexiao341-glitch/Navora/commit/noisy1",
+                occurred_at=1766651000.0,
+            ),
+        )
+        run_full_source_dream(self.workspace)
+        graph = get_graph_store(self.workspace)
+        names = {n["name"] for n in graph.list_entities()}
+        self.assertNotIn("新增持续", names)
+        self.assertNotIn("更新", names)
+        self.assertIn("Navora", names)
+
+        # Entity rename, merge & delete
+        p_cn, _ = graph.upsert_entity("person", "唐悦", summary="原型设计")
+        p_en, _ = graph.upsert_entity("person", "Nina", summary="移动端")
+        proj, _ = graph.upsert_entity("project", "移动端改版")
+        graph.upsert_relation(p_en["id"], proj["id"], "owns", "Nina 负责第一版打样")
+
+        merged = graph.merge_entities(p_en["id"], p_cn["id"])
+        self.assertIsNotNone(merged)
+        self.assertIn("Nina", merged["aliases"])
+        self.assertIsNone(graph.get_entity_detail(p_en["id"]))
+
+        renamed = graph.update_entity(p_cn["id"], name="唐悦·Nina")
+        self.assertEqual(renamed["name"], "唐悦·Nina")
+
+        # Natural Chinese QA without spaces should match via CJK bigrams & GraphRAG
+        class _DummyConfig:
+            def __init__(self, ws):
+                self._ws = ws
+            def get_workspace(self):
+                return str(self._ws)
+
+        class _DummyMemoryManager:
+            def __init__(self, ws):
+                self.config = _DummyConfig(ws)
+            async def search(self, **kwargs):
+                return []
+
+        tool = MemorySearchTool(_DummyMemoryManager(self.workspace))
+        res = tool.execute({"query": "上次移动端改版谁负责打样？"})
+        self.assertEqual(res.status, "success")
+        self.assertIn("Entity Graph & Bi-temporal Facts", str(res.result))
+        self.assertIn("唐悦·Nina", str(res.result))
+        self.assertIn("第一版打样", str(res.result))
+
+        self.assertTrue(graph.delete_entity(proj["id"]))
+        self.assertIsNone(graph.get_entity_detail(proj["id"]))
+
 
 if __name__ == "__main__":
     unittest.main()

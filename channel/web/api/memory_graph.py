@@ -85,3 +85,68 @@ class MemoryGraphQueryHandler:
         except Exception as e:
             logger.error(f"[WebChannel] MemoryGraphQuery error: {e}")
             return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
+
+
+def _read_json_body() -> dict:
+    raw = web.data()
+    if not raw:
+        return {}
+    return json.loads(raw.decode("utf-8"))
+
+
+class MemoryEntityUpdateHandler:
+    def POST(self):
+        _require_auth()
+        web.header("Content-Type", "application/json; charset=utf-8")
+        try:
+            body = _read_json_body()
+            eid = (body.get("id") or "").strip()
+            if not eid:
+                return json.dumps({"status": "error", "message": "id is required"}, ensure_ascii=False)
+            allowed = {
+                k: body[k]
+                for k in ("name", "category", "summary", "aliases")
+                if k in body
+            }
+            updated = get_graph_store().update_entity(eid, **allowed)
+            if updated is None:
+                return json.dumps({"status": "error", "message": "entity not found"}, ensure_ascii=False)
+            return json.dumps({"status": "success", "entity": updated}, ensure_ascii=False)
+        except Exception as e:
+            logger.error(f"[WebChannel] MemoryEntityUpdate error: {e}")
+            return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
+
+
+class MemoryEntityDeleteHandler:
+    def POST(self):
+        _require_auth()
+        web.header("Content-Type", "application/json; charset=utf-8")
+        try:
+            body = _read_json_body()
+            eid = (body.get("id") or "").strip()
+            if not eid:
+                return json.dumps({"status": "error", "message": "id is required"}, ensure_ascii=False)
+            deleted = get_graph_store().delete_entity(eid)
+            return json.dumps({"status": "success", "deleted": deleted}, ensure_ascii=False)
+        except Exception as e:
+            logger.error(f"[WebChannel] MemoryEntityDelete error: {e}")
+            return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
+
+
+class MemoryEntityMergeHandler:
+    def POST(self):
+        _require_auth()
+        web.header("Content-Type", "application/json; charset=utf-8")
+        try:
+            body = _read_json_body()
+            src_id = (body.get("source_id") or "").strip()
+            dst_id = (body.get("target_id") or "").strip()
+            if not src_id or not dst_id:
+                return json.dumps({"status": "error", "message": "source_id and target_id are required"}, ensure_ascii=False)
+            merged = get_graph_store().merge_entities(src_id, dst_id)
+            if merged is None:
+                return json.dumps({"status": "error", "message": "entity not found"}, ensure_ascii=False)
+            return json.dumps({"status": "success", "entity": merged}, ensure_ascii=False)
+        except Exception as e:
+            logger.error(f"[WebChannel] MemoryEntityMerge error: {e}")
+            return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
