@@ -18,7 +18,7 @@ from channel.web.api.artifacts import (  # noqa: F401
     ArtifactRenameHandler, ArtifactsHandler,
 )
 from channel.web.api.audio_ideas import (  # noqa: F401
-    AudioAnalyzeHandler, AudioIdeasHandler,
+    AudioAnalyzeHandler, AudioEnginesHandler, AudioIdeasHandler,
 )
 from channel.web.api.auth import (  # noqa: F401
     AuthCheckHandler, AuthLoginHandler, AuthLogoutHandler,
@@ -80,7 +80,8 @@ from channel.web.api.scheduler import (  # noqa: F401
     SchedulerInboxHandler, SchedulerInboxReadHandler,
     SchedulerInstancesHandler, SchedulerRecipientsHandler,
     SchedulerRunDeleteHandler, SchedulerRunDetailHandler, SchedulerRunHandler,
-    SchedulerRunsHandler, SchedulerToggleHandler, SchedulerUpdateHandler,
+    SchedulerRunsHandler, SchedulerSystemHandler, SchedulerSystemRunHandler,
+    SchedulerSystemUpdateHandler, SchedulerToggleHandler, SchedulerUpdateHandler,
 )
 from channel.web.api.sessions import (  # noqa: F401
     HistoryHandler, MessageDeleteHandler, PromptOptimizeHandler,
@@ -203,6 +204,9 @@ URLS = (
     '/api/knowledge/graph', 'KnowledgeGraphHandler',
     '/api/knowledge/action', 'KnowledgeActionHandler',
     '/api/knowledge/import', 'KnowledgeImportHandler',
+    '/api/scheduler/system/update', 'SchedulerSystemUpdateHandler',
+    '/api/scheduler/system/run', 'SchedulerSystemRunHandler',
+    '/api/scheduler/system', 'SchedulerSystemHandler',
     '/api/scheduler', 'SchedulerHandler',
     '/api/scheduler/inbox', 'SchedulerInboxHandler',
     '/api/scheduler/inbox/read', 'SchedulerInboxReadHandler',
@@ -233,6 +237,7 @@ URLS = (
     '/api/work/runs', 'WorkRunsHandler',
     '/api/work/start', 'WorkStartHandler',
     '/api/work/delete', 'WorkDeleteHandler',
+    '/api/audio/engines', 'AudioEnginesHandler',
     '/api/audio/ideas', 'AudioIdeasHandler',
     '/api/audio/analyze', 'AudioAnalyzeHandler',
     '/api/agents', 'AgentsHandler',

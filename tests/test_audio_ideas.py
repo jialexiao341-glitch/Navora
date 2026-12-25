@@ -24,7 +24,11 @@ from agent.connectors.runner import (
 )
 from agent.memory.dream_pipeline import get_graph_store, reset_graph_store
 from agent.todo.service import reset_todo_store
-from voice.multimodal_audio import analyze_audio
+from voice.multimodal_audio import (
+    analyze_audio,
+    detect_audio_engines,
+    parse_sensevoice_output,
+)
 
 
 def _write_test_wav(path: Path, seconds: float = 1.0, rate: int = 8000) -> None:
@@ -133,6 +137,54 @@ class TestAudioIdeas(unittest.TestCase):
             res_list = app.request("/api/audio/ideas?limit=10", method="GET")
             list_body = json.loads(res_list.data.decode("utf-8"))
             self.assertEqual(len(list_body["ideas"]), 1)
+
+            res_eng = app.request("/api/audio/engines", method="GET")
+            eng_body = json.loads(res_eng.data.decode("utf-8"))
+            self.assertEqual(eng_body["status"], "success")
+            self.assertIn("funasr", eng_body["engines"])
+            self.assertIn("faster_whisper", eng_body["engines"])
+            self.assertIn("silero_vad", eng_body["engines"])
+
+    def test_hybrid_local_modes_sensevoice_and_waveform_only(self):
+        # 1. SenseVoice inline emotion/event tag parsing
+        clean, tone, events = parse_sensevoice_output(
+            "<|zh|><|HAPPY|><|Speech|><|Laughter|>明天把备货单接入天气预报"
+        )
+        self.assertEqual(clean, "明天把备货单接入天气预报")
+        self.assertEqual(tone, "excited")
+        self.assertIn("Laughter", events)
+
+        # 2. Waveform-only mode skips local ASR & remote API
+        wav_path = self.workspace / "quick_note.wav"
+        _write_test_wav(wav_path, seconds=0.8)
+        wf_res = analyze_audio(wav_path, mode="waveform_only")
+        self.assertEqual(wf_res.provider, "waveform_only")
+        self.assertEqual(wf_res.mode, "waveform_only")
+        self.assertEqual(len(wf_res.waveform_peaks), 32)
+
+        # 3. Local hybrid pipeline: FunASR + DeepSeek Flash refiner
+        fake_asr = {
+            "text": "我们下周把备货单和天气接口打通",
+            "tone_tag": "excited",
+            "vad_windows": [(200, 750)],
+            "provider": "local_funasr_sensevoice",
+        }
+        fake_refined = {
+            "idea_summary": "下周将门店备货单接入天气接口",
+            "tone_tag": "excited",
+        }
+        with patch("voice.multimodal_audio._transcribe_with_funasr", return_value=fake_asr), \
+             patch("voice.multimodal_audio._refine_transcript_with_deepseek_flash", return_value=fake_refined):
+            loc_res = analyze_audio(wav_path, mode="local", local_engine="funasr")
+        self.assertEqual(loc_res.provider, "local_funasr_sensevoice")
+        self.assertEqual(loc_res.idea_summary, "下周将门店备货单接入天气接口")
+        self.assertEqual(loc_res.tone_tag, "excited")
+        self.assertEqual(loc_res.segments[0].start_ms, 200)
+
+        # 4. Capability probe returns all expected engines
+        probe = detect_audio_engines()
+        self.assertEqual(probe["default_mode"], "local")
+        self.assertEqual(set(probe["modes"]), {"local", "cloud_gemini", "waveform_only"})
 
 
 if __name__ == "__main__":

@@ -229,8 +229,14 @@ class LocalAudioConnector(BaseConnector):
                     continue
                 next_mtimes[rel] = sig
 
+                audio_mode = (self.config.get("audio_mode") or "").strip() or None
+                local_engine = (self.config.get("local_engine") or "auto").strip()
+                use_remote = self.config.get("use_remote_api")
                 analysis = analyze_audio(
-                    fpath, use_remote_api=bool(self.config.get("use_remote_api", True))
+                    fpath,
+                    mode=audio_mode,
+                    use_remote_api=bool(use_remote) if use_remote is not None else None,
+                    local_engine=local_engine,
                 )
                 saved = idea_store.save_analysis(
                     analysis, workspace_dir=Path(ws_dir) if ws_dir else None

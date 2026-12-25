@@ -414,18 +414,16 @@ flowchart TD
 | **L2：触达与低风险预备** | 高确定性 DDL 弹窗提醒、低确定性待办静默进「待确认」、只读调研类待办预生成初稿（可选） | **条件触发自动（防打扰）** | 兼顾“未开口已着手”与防提醒疲劳，避免误报骚扰与无效 Token 消耗 |
 | **L3：复杂执行与外部写操作** | 「执行（Work）」双路模型交付、修改本地业务代码/文档、对外发消息或邮件 | **默认人机确认（一键派发）** | 控制 Antigravity / DeepSeek 额度消耗，守住不可逆写操作的安全边界；后续可按单条规则显式授权自动执行 |
 
-### 9.2 功能归口：收拢至「定时（`/scheduler`）→ 系统自动化」
+### 9.2 功能归口：收拢至「定时（`/scheduler`）→ 系统自动化」（已完成，2026-12-25 验收通过）
 
-当前数据源同步、Dreaming、自动复盘的后台循环已存在，但属于“前端首次访问页面才启动的隐身守护线程”。下一步演进任务明确归入左侧既有 **「定时（`/scheduler`）」** 视图：
+- [x] **应用启动即自启（消除懒启动）**：新建 [`agent/automation/service.py`](../../agent/automation/service.py) 统一管理 4 个内置系统自动化任务并在 [`WebChannel.startup`](../../channel/web/core/channel.py) 中自动拉起单一后台调度循环（旧页面入口懒启动全部幂等转发，消除重复守护线程）；
+- [x] **「定时 → 系统自动化」可视化面板**：新增 `/api/scheduler/system`、`/api/scheduler/system/update`、`/api/scheduler/system/run` 接口，在 `/scheduler`（[`tasks.html`](../../channel/web/templates/views/tasks.html) / [`tasks.js`](../../channel/web/static/js/views/tasks.js)）顶部展示 4 项内置任务（多源同步 / 全源 Dreaming / 自动复盘 / DDL 提醒巡检）的层级徽章、运行状态、上次/下次执行时间、启停开关、自定义间隔或每日触发时间与立即执行按钮；
+- [x] **L2 防打扰触达与 `/inbox` 汇流**：自动运行产生的高价值多源同步摘要、Dreaming 整理摘要与每日/每周复盘自动投递至 `/inbox`（[`inbox.js`](../../channel/web/static/js/views/inbox.js) 支持专属图标、Markdown 全文阅读与跳转 `/scheduler`）；[`TodoStore.claim_due_reminders`](../../agent/todo/store.py) 升级为 L2 防打扰过滤（仅高确定性 `today`/`in_progress` 或 `p0` 触发弹窗，低确定性建议静默留待确认，且受 DDL 巡检开关控制）；
+- [x] **自动化测试与回归**：新增 [`tests/test_system_automations.py`](../../tests/test_system_automations.py)（`4/4 OK`），全量 Python 单测 + 路由契约 + `86/86` 前端 Node 测试全部通过。
 
-1. **应用启动即自启（消除懒启动）**：在后端初始化阶段直接拉起上述 L1 后台任务，无需用户先点开「待办」或「记忆」页面；
-2. **「定时 → 系统自动化」可视化面板**：在 `/scheduler` 顶部独立分组展示 4 个内置系统自动化任务（多源同步 / 全源 Dreaming / 自动复盘 / DDL 提醒巡检），支持查看运行状态、上次/下次执行时间、一键启停、自定义频率与触发时间（如调整日报时间与 Dreaming 周期）；
-3. **静默结果汇入「收件箱」**：自动运行产生的新增高优待办、本轮 Dreaming 关键变化与每日复盘摘要自动投递到 `/inbox` 并按需触发桌面通知。
+### 9.3 本地语音模型演进路线（已完成基础混合管线，2026-12-25 验收通过）
 
-### 9.3 本地语音模型演进路线（隐私优先混合架构）
-
-为解决日常会议/灵感录音隐私出境与离线转写短板，后续在 [`voice/multimodal_audio.py`](../../voice/multimodal_audio.py) 中扩展「本地轻量语音模型 + 云端原生多模态可选增强」混合管线：
-
-1. **首选本地管线（Windows 个人电脑友好）**：`Silero VAD`（静音切分）+ `FunASR (SenseVoiceSmall)`（中文极准、CPU 秒级转写、原生自带情绪/事件标签），转写文本与时间戳交由 `deepseek-flash` 提炼灵感并挂接记忆图谱；
-2. **备选与扩展**：`faster-whisper`（`small` / `large-v3-turbo` INT8，多语种均衡），按需叠加 `cam++` / `pyannote` 说话人分离；有 12GB+ 独显环境再按需开放本地端到端音频模型（如 `Qwen2.5-Omni`）；
-3. **配置三档模式**：`本地语音模型（默认隐私/零费用）` / `云端原生音频（Gemini Native Audio 精细语气增强）` / `仅波形归档（零模型依赖）`。
+- [x] **三档隐私/质量模式与本机引擎探测**：在 [`voice/multimodal_audio.py`](../../voice/multimodal_audio.py) 落地 `local`（默认隐私/零费用）、`cloud_gemini`（Gemini Native Audio 精细语气增强）、`waveform_only`（零依赖仅波形归档）三档模式，并提供零导入开销的 `detect_audio_engines()` 与 `/api/audio/engines` 接口；
+- [x] **本地混合管线**：支持可选 `Silero VAD` 语音窗口切分 + `FunASR (SenseVoiceSmall)`（含 `<|HAPPY|>` 等原生情绪/事件标签解析）优先、自动回退 `faster-whisper`（INT8 CPU），本地转写文本再交由 `deepseek-flash` 提炼核心灵感并自动关联记忆图谱；
+- [x] **前端配置与状态展示**：在 `/todos/sources` 添加「本地录音目录」时支持选择三档分析模式并实时显示本机引擎就绪状态；在 `/memory/graph` 语音灵感卡片展示引擎来源标识（`SenseVoice` / `Whisper` / `Gemini` / `仅波形`）；
+- [x] **自动化测试与回归**：扩展 [`tests/test_audio_ideas.py`](../../tests/test_audio_ideas.py)（`4/4 OK`），覆盖 SenseVoice 标签解析、三档模式、FunASR + DeepSeek Flash 混合链路与 `/api/audio/engines` 探测接口。

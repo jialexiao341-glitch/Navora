@@ -908,16 +908,54 @@ function deleteWorkRunItem(runId) {
         .catch(() => {});
 }
 
+let _audioEnginesCache = null;
+
+function _loadAudioEnginesHint() {
+    const hintEl = document.getElementById('conn-audio-engines-hint');
+    if (!hintEl) return;
+    const render = (data) => {
+        if (!data || !data.engines) return;
+        const e = data.engines;
+        const chips = [];
+        if (e.funasr?.installed) chips.push('FunASR ✓');
+        if (e.faster_whisper?.installed) chips.push('Whisper ✓');
+        if (e.silero_vad?.installed) chips.push('Silero VAD ✓');
+        if (e.gemini_native_audio?.installed) chips.push('Gemini ✓');
+        hintEl.textContent = chips.length
+            ? `${t('audio_engines_ready')}: ${chips.join(' · ')}`
+            : t('audio_engines_none');
+        hintEl.title = chips.length
+            ? chips.join(', ')
+            : 'pip install funasr modelscope 或 pip install faster-whisper';
+    };
+    if (_audioEnginesCache) {
+        render(_audioEnginesCache);
+        return;
+    }
+    fetch('/api/audio/engines')
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.status === 'success') {
+                _audioEnginesCache = data;
+                render(data);
+            }
+        })
+        .catch(() => {});
+}
+
 function onConnectorTypeChange() {
     const typeEl = document.getElementById('conn-type');
     const kind = typeEl ? typeEl.value : 'local_folder';
     const localEl = document.getElementById('conn-fields-local');
+    const audioModeEl = document.getElementById('conn-fields-audio-mode');
     const ghEl = document.getElementById('conn-fields-github');
     const imapEl = document.getElementById('conn-fields-imap');
     const notionEl = document.getElementById('conn-fields-notion');
     const feishuEl = document.getElementById('conn-fields-feishu');
     const isLocalPath = kind === 'local_folder' || kind === 'local_audio';
     if (localEl) localEl.classList.toggle('hidden', !isLocalPath);
+    if (audioModeEl) audioModeEl.classList.toggle('hidden', kind !== 'local_audio');
+    if (kind === 'local_audio') _loadAudioEnginesHint();
     if (ghEl) ghEl.classList.toggle('hidden', kind !== 'github');
     if (imapEl) imapEl.classList.toggle('hidden', kind !== 'imap_email');
     if (notionEl) notionEl.classList.toggle('hidden', kind !== 'notion');
@@ -937,6 +975,9 @@ function submitNewConnector(event) {
     const config = {};
     if (kind === 'local_folder' || kind === 'local_audio') {
         config.path = (document.getElementById('conn-local-path')?.value || '').trim();
+        if (kind === 'local_audio') {
+            config.audio_mode = (document.getElementById('conn-audio-mode')?.value || 'local').trim();
+        }
     } else if (kind === 'github') {
         config.repos = (document.getElementById('conn-gh-repos')?.value || '').trim();
         config.token = (document.getElementById('conn-gh-token')?.value || '').trim();
@@ -1004,9 +1045,16 @@ function _renderConnectorCard(c) {
         : c.last_status === 'ok'
             ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
             : 'bg-slate-500/15 text-slate-500';
-    const summary = (c.connector_type === 'local_folder' || c.connector_type === 'local_audio')
-        ? (c.config?.path || '')
-        : c.connector_type === 'github'
+    const audioModeLabels = {
+        local: t('audio_mode_short_local'),
+        cloud_gemini: t('audio_mode_short_cloud'),
+        waveform_only: t('audio_mode_short_waveform'),
+    };
+    const summary = c.connector_type === 'local_audio'
+        ? `${c.config?.path || ''}${c.config?.audio_mode ? ` · ${audioModeLabels[c.config.audio_mode] || c.config.audio_mode}` : ''}`
+        : c.connector_type === 'local_folder'
+            ? (c.config?.path || '')
+            : c.connector_type === 'github'
             ? (c.config?.repos || '')
             : c.connector_type === 'notion'
                 ? (c.config?.query ? `Notion · 过滤: ${c.config.query}` : 'Notion · 全部已授权页面')

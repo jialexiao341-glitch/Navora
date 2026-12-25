@@ -156,6 +156,14 @@
                                                        data-i18n-placeholder="sources_local_path_ph"
                                                        placeholder="本地目录绝对路径，如 C:\Users\you\Notes"
                                                        class="todos-input text-xs w-full">
+                                                <div id="conn-fields-audio-mode" class="hidden grid sm:grid-cols-2 gap-2 items-center">
+                                                    <select id="conn-audio-mode" class="todos-input text-xs font-medium">
+                                                        <option value="local" data-i18n="audio_mode_local">本地语音模型（默认隐私 / 零费用）</option>
+                                                        <option value="cloud_gemini" data-i18n="audio_mode_cloud">云端原生音频（Gemini 精细语气）</option>
+                                                        <option value="waveform_only" data-i18n="audio_mode_waveform">仅波形归档（零模型依赖）</option>
+                                                    </select>
+                                                    <div id="conn-audio-engines-hint" class="text-[11px] text-slate-400 dark:text-slate-500 truncate"></div>
+                                                </div>
                                             </div>
                                             <div id="conn-fields-github" class="hidden grid sm:grid-cols-2 gap-2">
                                                 <input id="conn-gh-repos" type="text"

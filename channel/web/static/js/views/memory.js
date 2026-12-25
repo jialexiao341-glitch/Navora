@@ -871,6 +871,14 @@ function loadMemoryAudioIdeas() {
                 const peaks = Array.isArray(item.waveform) ? item.waveform.slice(0, 28) : [];
                 const toneMap = { excited: '兴奋', hesitant: '迟疑', urgent: '紧急', neutral: '平和' };
                 const toneLabel = toneMap[item.tone_tag] || item.tone_tag || '平和';
+                const providerMap = {
+                    local_funasr_sensevoice: 'SenseVoice',
+                    local_faster_whisper: 'Whisper',
+                    gemini_native_audio: 'Gemini',
+                    waveform_only: '仅波形',
+                    local_fallback: '本地归档',
+                };
+                const providerLabel = providerMap[item.provider] || item.provider || '';
                 const barsHtml = peaks.map((p, idx) => {
                     const h = Math.max(16, Math.min(100, Number(p || 20)));
                     const seekMs = item.duration_ms ? Math.floor((idx / Math.max(1, peaks.length)) * item.duration_ms) : 0;
@@ -881,6 +889,7 @@ function loadMemoryAudioIdeas() {
                         <div class="flex items-center justify-between gap-2 text-xs">
                             <span class="font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(item.title)}</span>
                             <div class="flex items-center gap-1.5 shrink-0">
+                                ${providerLabel ? `<span class="px-1.5 py-0.5 rounded text-[10px] bg-slate-500/15 text-slate-500 dark:text-slate-300">${escapeHtml(providerLabel)}</span>` : ''}
                                 ${item.matched_project_name ? `<span class="px-1.5 py-0.5 rounded text-[10px] bg-primary-500/15 text-primary-600 dark:text-primary-300">${escapeHtml(item.matched_project_name)}</span>` : ''}
                                 <span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-500/15 text-amber-600 dark:text-amber-300">${escapeHtml(toneLabel)}</span>
                             </div>
