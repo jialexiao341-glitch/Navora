@@ -547,12 +547,21 @@ function loadWorkView() {
             .then(r => r.json())
             .then(data => {
                 if (!data || data.status !== 'success') return;
-                strip.innerHTML = (data.engines || []).map(e => `
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/10 ${e.available ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400 opacity-65'}">
-                        <span class="w-2 h-2 rounded-full ${e.available ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+                strip.innerHTML = (data.engines || []).map(e => {
+                    const dotCls = e.available
+                        ? 'bg-emerald-500'
+                        : e.desktop_installed
+                            ? 'bg-amber-400'
+                            : 'bg-slate-400';
+                    const textCls = (e.available || e.desktop_installed)
+                        ? 'text-slate-700 dark:text-slate-200'
+                        : 'text-slate-400 opacity-65';
+                    return `
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-white/10 ${textCls}" title="${escapeHtml(e.path || e.command || '')}">
+                        <span class="w-2 h-2 rounded-full ${dotCls}"></span>
                         <span>${escapeHtml(e.label)}</span>
-                    </span>
-                `).join('');
+                    </span>`;
+                }).join('');
                 if (mcpHint && data.mcp_command) {
                     mcpHint.textContent = 'MCP: ' + data.mcp_command;
                 }

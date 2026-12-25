@@ -13,12 +13,48 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 ProgressCallback = Callable[[int, str], None]
 
 
+def _find_antigravity_desktop() -> str:
+    """Detect installed Antigravity desktop app path on Windows/macOS."""
+    import os
+    import sys
+
+    candidates: List[Path] = []
+    if sys.platform == "win32":
+        local_app = os.environ.get("LOCALAPPDATA") or ""
+        if local_app:
+            candidates.extend([
+                Path(local_app) / "Programs" / "antigravity" / "Antigravity.exe",
+                Path(local_app) / "Programs" / "Antigravity" / "Antigravity.exe",
+            ])
+    elif sys.platform == "darwin":
+        candidates.append(Path("/Applications/Antigravity.app"))
+    for p in candidates:
+        if p.exists():
+            return str(p)
+    return ""
+
+
 def detect_available_engines() -> List[Dict[str, Any]]:
     """Detect locally installed coding agent CLIs alongside the built-in worker."""
     engines: List[Dict[str, Any]] = []
+
+    agy_cli = shutil.which("agy")
+    agy_app = _find_antigravity_desktop()
+    engines.append(
+        {
+            "id": "antigravity_cli",
+            "label": "Antigravity (agy)" if agy_cli else ("Antigravity (桌面端已装 · 待装 agy CLI)" if agy_app else "Antigravity (agy)"),
+            "command": "agy",
+            "available": bool(agy_cli),
+            "desktop_installed": bool(agy_app),
+            "path": agy_cli or agy_app or "",
+        }
+    )
+
     for engine_id, label, cmd in (
-        ("codex_cli", "Codex CLI", "codex"),
         ("claude_code_cli", "Claude Code CLI", "claude"),
+        ("codex_cli", "Codex CLI", "codex"),
+        ("gemini_cli", "Gemini CLI", "gemini"),
     ):
         found = shutil.which(cmd)
         engines.append(
@@ -44,18 +80,28 @@ def detect_available_engines() -> List[Dict[str, Any]]:
 
 def resolve_engine(preferred: str, role: str) -> str:
     """Resolve 'auto' to an available local CLI or built-in worker."""
+    cli_map = {
+        "antigravity_cli": "agy",
+        "claude_code_cli": "claude",
+        "codex_cli": "codex",
+        "gemini_cli": "gemini",
+    }
     if preferred and preferred != "auto":
         if preferred == "internal":
             return "internal"
-        cmd = "codex" if preferred == "codex_cli" else "claude" if preferred == "claude_code_cli" else ""
+        cmd = cli_map.get(preferred, "")
         if cmd and shutil.which(cmd):
             return preferred
         return "internal"
 
-    if role == "maker" and shutil.which("codex"):
-        return "codex_cli"
-    if role == "checker" and shutil.which("claude"):
-        return "claude_code_cli"
+    if role == "maker":
+        for eid in ("antigravity_cli", "codex_cli", "claude_code_cli", "gemini_cli"):
+            if shutil.which(cli_map[eid]):
+                return eid
+    if role == "checker":
+        for eid in ("claude_code_cli", "antigravity_cli", "codex_cli", "gemini_cli"):
+            if shutil.which(cli_map[eid]):
+                return eid
     return "internal"
 
 
@@ -66,11 +112,15 @@ def run_external_cli(
     on_progress: ProgressCallback,
     timeout_seconds: int = 300,
 ) -> Tuple[bool, str, str]:
-    """Run Codex CLI or Claude Code CLI non-interactively in an isolated workspace."""
-    if engine == "codex_cli":
+    """Run Antigravity (agy), Codex, Claude Code, or Gemini CLI non-interactively."""
+    if engine == "antigravity_cli":
+        cmd = [shutil.which("agy") or "agy", "-p", prompt]
+    elif engine == "codex_cli":
         cmd = [shutil.which("codex") or "codex", "exec", prompt]
     elif engine == "claude_code_cli":
         cmd = [shutil.which("claude") or "claude", "-p", prompt]
+    elif engine == "gemini_cli":
+        cmd = [shutil.which("gemini") or "gemini", "-p", prompt]
     else:
         return False, "Unsupported external engine", ""
 
