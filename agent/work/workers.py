@@ -194,31 +194,21 @@ def detect_available_engines() -> List[Dict[str, Any]]:
 
 
 def resolve_engine(preferred: str, role: str) -> str:
-    """Resolve 'auto' to an available local CLI or built-in worker."""
-    cli_map = {
-        "antigravity_cli": "agy",
-        "gemini_cli": "gemini",
-    }
+    """Resolve 'auto' to an available local CLI or built-in worker (never picks Gemini by default)."""
     if preferred and preferred != "auto":
         if preferred == "internal":
             return "internal"
         if preferred == "antigravity_cli" and _find_agy_cli():
             return preferred
-        cmd = cli_map.get(preferred, "")
-        if cmd and shutil.which(cmd):
+        if preferred == "gemini_cli" and shutil.which("gemini") and _is_gemini_cli_authenticated():
             return preferred
         return "internal"
 
     if role == "maker":
         if _find_agy_cli():
             return "antigravity_cli"
-        if shutil.which("gemini"):
-            return "gemini_cli"
-    if role == "checker":
-        if shutil.which("gemini"):
-            return "gemini_cli"
-        if _find_agy_cli():
-            return "antigravity_cli"
+        return "internal"
+    # Default checker uses Navora built-in engine (fast, zero extra login required)
     return "internal"
 
 

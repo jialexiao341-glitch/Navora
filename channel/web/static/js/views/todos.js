@@ -713,7 +713,13 @@ function _renderWorkRunCard(run) {
                     <span class="text-sm font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(run.title)}</span>
                     <span class="px-2 py-0.5 rounded-full text-[11px] font-medium ${statusCls}">${escapeHtml(run.status)}</span>
                 </div>
-                <div class="flex items-center gap-2">${runUsageHtml}${artHtml}</div>
+                <div class="flex items-center gap-2">
+                    ${runUsageHtml}${artHtml}
+                    <button type="button" onclick="deleteWorkRunItem('${escapeHtml(run.id)}')" title="删除该执行记录"
+                            class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer transition-colors">
+                        <i class="fas fa-trash text-xs"></i>
+                    </button>
+                </div>
             </header>
             <div class="grid md:grid-cols-2 gap-3">
                 ${workers.map(_renderWorkWorkerCard).join('')}
@@ -825,6 +831,17 @@ function launchWorkFromTodo(todoId) {
                 switchTodosTab('work');
             }
         })
+        .catch(() => {});
+}
+
+function deleteWorkRunItem(runId) {
+    fetch('/api/work/delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: runId }),
+    })
+        .then(r => r.json())
+        .then(() => loadWorkView())
         .catch(() => {});
 }
 

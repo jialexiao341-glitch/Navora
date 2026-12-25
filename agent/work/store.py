@@ -334,3 +334,50 @@ class WorkStore:
                 "cache_hit_rate": hit_rate,
             }
         return out
+
+    def recover_interrupted_runs(self) -> int:
+        """Mark stale queued/running/verifying runs from previous server process as failed."""
+        now = time.time()
+        with self._lock, self._connect() as conn:
+            stale = conn.execute(
+                "SELECT id FROM work_runs WHERE status IN ('queued', 'running', 'verifying')"
+            ).fetchall()
+            if not stale:
+                return 0
+            ids = [r["id"] for r in stale]
+            placeholders = ",".join("?" for _ in ids)
+            conn.execute(
+                f"""
+                UPDATE work_runs
+                SET status = 'failed',
+                    verification_summary = CASE
+                        WHEN verification_summary = '' THEN '服务重启，执行已中断（可重新发起）'
+                        ELSE verification_summary
+                    END,
+                    finished_at = ?,
+                    updated_at = ?
+                WHERE id IN ({placeholders})
+                """,
+                [now, now, *ids],
+            )
+            conn.execute(
+                f"""
+                UPDATE work_workers
+                SET status = 'failed',
+                    output_summary = CASE
+                        WHEN output_summary = '' THEN '服务重启，任务已中断'
+                        ELSE output_summary
+                    END,
+                    finished_at = ?
+                WHERE run_id IN ({placeholders}) AND status IN ('queued', 'running')
+                """,
+                [now, *ids],
+            )
+            return len(ids)
+
+    def delete_run(self, run_id: str) -> bool:
+        """Delete a work run and its worker records."""
+        with self._lock, self._connect() as conn:
+            conn.execute("DELETE FROM work_workers WHERE run_id = ?", (run_id,))
+            cur = conn.execute("DELETE FROM work_runs WHERE id = ?", (run_id,))
+            return cur.rowcount > 0

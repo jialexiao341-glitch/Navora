@@ -151,3 +151,19 @@ class WorkStartHandler:
         except Exception as e:
             logger.error(f"[WebChannel] WorkStart POST error: {e}")
             return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
+
+
+class WorkDeleteHandler:
+    def POST(self):
+        _require_auth()
+        web.header("Content-Type", "application/json; charset=utf-8")
+        try:
+            body = _read_json_body()
+            rid = (body.get("id") or "").strip()
+            if not rid:
+                return json.dumps({"status": "error", "message": "id is required"}, ensure_ascii=False)
+            deleted = get_work_store().delete_run(rid)
+            return json.dumps({"status": "success", "deleted": deleted}, ensure_ascii=False)
+        except Exception as e:
+            logger.error(f"[WebChannel] WorkDelete POST error: {e}")
+            return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)

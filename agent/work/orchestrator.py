@@ -237,6 +237,7 @@ def get_work_store(workspace_dir: Optional[Path] = None) -> WorkStore:
     with _lock:
         if _store_instance is None or _store_path != target:
             _store_instance = WorkStore(target)
+            _store_instance.recover_interrupted_runs()
             _orch_instance = WorkOrchestrator(_store_instance, workspace_dir=target.parent)
             _store_path = target
         return _store_instance
