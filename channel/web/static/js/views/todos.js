@@ -89,6 +89,12 @@ function loadTodosView(tab) {
 }
 
 function refreshTodosView() {
+    const refreshBtn = document.getElementById('todos-refresh-btn');
+    if (refreshBtn) {
+        refreshBtn.classList.remove('todos-spin-once');
+        void refreshBtn.offsetWidth;
+        refreshBtn.classList.add('todos-spin-once');
+    }
     if (todosActiveTab === 'reviews') loadReviewsList();
     else if (todosActiveTab === 'sources') loadConnectorsView();
     else {
@@ -128,18 +134,18 @@ function _renderTodoCard(item) {
             );
         } else {
             actions.push(
-                `<button type="button" onclick="dispatchTodoToWork('${escapeHtml(item.id)}')" title="${escapeHtml(t('todos_dispatch_tip'))}" class="px-2.5 py-1 rounded-lg text-xs font-medium bg-primary-500 hover:bg-primary-600 text-white cursor-pointer inline-flex items-center gap-1"><i class="fas fa-paper-plane text-[10px]"></i>${escapeHtml(t('todos_dispatch_btn'))}</button>`
+                `<button type="button" onclick="dispatchTodoToWork('${escapeHtml(item.id)}')" title="${escapeHtml(t('todos_dispatch_tip'))}" class="todos-btn-anim px-2.5 py-1 rounded-lg text-xs font-medium bg-primary-500 hover:bg-primary-600 text-white cursor-pointer inline-flex items-center gap-1"><i class="fas fa-paper-plane text-[10px]"></i>${escapeHtml(t('todos_dispatch_btn'))}</button>`
             );
         }
     }
     actions.push(
-        `<button type="button" onclick="deleteTodoItem('${escapeHtml(item.id)}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer" title="${escapeHtml(t('todos_delete'))}"><i class="fas fa-trash text-xs"></i></button>`
+        `<button type="button" onclick="deleteTodoItem('${escapeHtml(item.id)}')" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer transition-colors" title="${escapeHtml(t('todos_delete'))}"><i class="fas fa-trash text-xs"></i></button>`
     );
 
     return `
-        <div class="todo-card" data-priority="${escapeHtml((item.priority || 'p1').toLowerCase())}">
+        <div class="todo-card todos-fade-in" data-priority="${escapeHtml((item.priority || 'p1').toLowerCase())}">
             <button type="button" onclick="toggleTodoDone('${escapeHtml(item.id)}', ${isDone ? 'false' : 'true'})"
-                    class="mt-0.5 w-5 h-5 rounded-full border ${isDone ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600 hover:border-primary-500'} flex items-center justify-center shrink-0 cursor-pointer">
+                    class="todo-check-btn mt-0.5 w-5 h-5 rounded-full border ${isDone ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600 hover:border-primary-500'} flex items-center justify-center shrink-0 cursor-pointer">
                 ${isDone ? '<i class="fas fa-check text-[10px]"></i>' : ''}
             </button>
             <div class="flex-1 min-w-0">
@@ -436,9 +442,13 @@ function loadSideReviewPreview() {
         .catch(() => {});
 }
 
-function generateCurrentReview() {
-    const btn = document.getElementById('reviews-generate-btn');
-    if (btn) btn.disabled = true;
+function generateCurrentReview(triggerBtn) {
+    const btn = triggerBtn || document.getElementById('reviews-generate-btn');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i class="fas fa-spinner fa-spin text-[11px] mr-1"></i>${escapeHtml(t('reviews_generating'))}`;
+    }
     fetch('/api/reviews/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -448,8 +458,18 @@ function generateCurrentReview() {
         .then(() => {
             loadReviewsList();
             loadSideReviewPreview();
+            if (btn) {
+                btn.classList.add('todos-btn-success');
+                btn.innerHTML = `<i class="fas fa-check text-[11px] mr-1"></i>${escapeHtml(t('reviews_generated'))}`;
+                setTimeout(() => {
+                    btn.classList.remove('todos-btn-success');
+                    btn.innerHTML = origHtml;
+                }, 1400);
+            }
         })
-        .catch(() => {})
+        .catch(() => {
+            if (btn) btn.innerHTML = origHtml;
+        })
         .finally(() => { if (btn) btn.disabled = false; });
 }
 
@@ -541,11 +561,11 @@ function _renderConnectorCard(c) {
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
                 <button type="button" onclick="syncConnectorNow('${escapeHtml(c.id)}', this)"
-                        class="px-2.5 py-1.5 rounded-lg bg-primary-500 hover:bg-primary-600 text-white text-xs font-medium cursor-pointer inline-flex items-center gap-1">
-                    <i class="fas fa-rotate text-[10px]"></i>${escapeHtml(t('sources_sync_now'))}
+                        class="todos-btn-anim px-2.5 py-1.5 rounded-lg bg-primary-500 hover:bg-primary-600 text-white text-xs font-medium cursor-pointer inline-flex items-center gap-1.5">
+                    <i class="fas fa-rotate text-[10px]"></i><span>${escapeHtml(t('sources_sync_now'))}</span>
                 </button>
                 <button type="button" onclick="deleteConnectorItem('${escapeHtml(c.id)}')"
-                        class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer">
+                        class="p-1.5 rounded-lg text-slate-400 hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer transition-colors">
                     <i class="fas fa-trash text-xs"></i>
                 </button>
             </div>
@@ -604,18 +624,31 @@ function loadConnectorsView() {
 }
 
 function syncConnectorNow(cid, btn) {
-    if (btn) btn.disabled = true;
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i class="fas fa-rotate fa-spin text-[10px]"></i><span>${escapeHtml(t('sources_syncing'))}</span>`;
+    }
     fetch('/api/connectors/sync', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ id: cid }),
     })
         .then(r => r.json())
-        .then(() => {
-            loadConnectorsView();
-            loadTodosList('today');
+        .then(data => {
+            const added = (data && data.result && typeof data.result.ingested === 'number') ? data.result.ingested : 0;
+            if (btn) {
+                btn.classList.add('todos-btn-success');
+                btn.innerHTML = `<i class="fas fa-check text-[10px]"></i><span>${escapeHtml(t('sources_synced'))}${added > 0 ? ' +' + added : ''}</span>`;
+            }
+            setTimeout(() => {
+                loadConnectorsView();
+                loadTodosList('today');
+            }, 900);
         })
-        .catch(() => {})
+        .catch(() => {
+            if (btn) btn.innerHTML = origHtml;
+        })
         .finally(() => { if (btn) btn.disabled = false; });
 }
 

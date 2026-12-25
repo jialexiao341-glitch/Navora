@@ -1025,4 +1025,10 @@ window.__I18N_LOCALES__['zh-Hant'] = {
     graph_empty: '暫無圖譜節點，點擊上方「立即整理」開始抽取',
     graph_empty_hint: '點擊「立即整理」後，系統會從資料來源與每日記憶中自動建構人物與專案圖譜',
     graph_no_relations: '該實體暫無關聯關係紀錄',
+    sources_syncing: '同步中…',
+    sources_synced: '已同步',
+    reviews_generating: '產生中…',
+    reviews_generated: '已產生',
+    dream_running: '整理中…',
+    dream_done: '整理完成',
 };

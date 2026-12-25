@@ -1028,4 +1028,10 @@ window.__I18N_LOCALES__.zh = {
     graph_empty: '暂无图谱节点，点击上方「立即整理」开始抽取',
     graph_empty_hint: '点击「立即整理」后，系统会从数据源与每日记忆中自动构建人物与项目图谱',
     graph_no_relations: '该实体暂无关联关系记录',
+    sources_syncing: '同步中…',
+    sources_synced: '已同步',
+    reviews_generating: '生成中…',
+    reviews_generated: '已生成',
+    dream_running: '整理中…',
+    dream_done: '整理完成',
 };

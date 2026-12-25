@@ -1028,4 +1028,10 @@ window.__I18N_LOCALES__.en = {
     graph_empty: 'No graph nodes yet — click Run Dreaming above',
     graph_empty_hint: 'Click Run Dreaming to extract people, projects, and relations from your sources',
     graph_no_relations: 'No relations linked to this entity yet',
+    sources_syncing: 'Syncing…',
+    sources_synced: 'Synced',
+    reviews_generating: 'Generating…',
+    reviews_generated: 'Generated',
+    dream_running: 'Dreaming…',
+    dream_done: 'Updated',
 };

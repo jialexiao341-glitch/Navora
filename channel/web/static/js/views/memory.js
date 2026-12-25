@@ -705,11 +705,27 @@ function loadMemoryGraphView() {
 
 function triggerFullSourceDream() {
     const btn = document.getElementById('dream-run-now-btn');
-    if (btn) btn.disabled = true;
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = `<i class="fas fa-spinner fa-spin text-[11px]"></i><span>${escapeHtml(t('dream_running'))}</span>`;
+    }
     fetch('/api/memory/dream/run', { method: 'POST' })
         .then(r => r.json())
-        .then(() => loadMemoryGraphView())
-        .catch(() => {})
+        .then(() => {
+            loadMemoryGraphView();
+            if (btn) {
+                btn.classList.add('todos-btn-success');
+                btn.innerHTML = `<i class="fas fa-check text-[11px]"></i><span>${escapeHtml(t('dream_done'))}</span>`;
+                setTimeout(() => {
+                    btn.classList.remove('todos-btn-success');
+                    btn.innerHTML = origHtml;
+                }, 1400);
+            }
+        })
+        .catch(() => {
+            if (btn) btn.innerHTML = origHtml;
+        })
         .finally(() => { if (btn) btn.disabled = false; });
 }
 
