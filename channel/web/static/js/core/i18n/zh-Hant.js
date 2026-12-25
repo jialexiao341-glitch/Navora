@@ -997,6 +997,8 @@ window.__I18N_LOCALES__['zh-Hant'] = {
     sources_type_local: '本機文件目錄',
     sources_type_github: 'GitHub Issues / PR',
     sources_type_imap: 'IMAP 信箱 (Gmail/QQ/163)',
+    sources_type_notion: 'Notion 頁面',
+    sources_type_feishu: '飛書群聊與雲文檔',
     sources_name_ph: '名稱，如：專案筆記目錄',
     sources_local_path_ph: '本機目錄絕對路徑，如 C:\\Users\\you\\Notes',
     sources_gh_repos_ph: '倉庫清單（逗號分隔），如 owner/repo',

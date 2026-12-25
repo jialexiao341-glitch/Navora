@@ -244,6 +244,111 @@ class TestConnectors(unittest.TestCase):
             ev_body = json.loads(res_ev.data.decode("utf-8"))
             self.assertEqual(len(ev_body["events"]), 1)
 
+    def test_notion_connector_incremental_sync_and_blocks(self):
+        from agent.connectors.notion_connector import NotionConnector
+
+        search_resp = {
+            "results": [
+                {
+                    "id": "page-1",
+                    "url": "https://notion.so/page-1",
+                    "last_edited_time": "2026-12-25T12:00:00.000Z",
+                    "last_edited_by": {"name": "Nina"},
+                    "properties": {
+                        "Name": {
+                            "type": "title",
+                            "title": [{"plain_text": "移动端改版评审纪要"}],
+                        }
+                    },
+                }
+            ]
+        }
+        blocks_resp = {
+            "results": [
+                {
+                    "type": "to_do",
+                    "to_do": {
+                        "checked": False,
+                        "rich_text": [{"plain_text": "待办：2026-12-27 18:00 前提交交互终稿"}],
+                    },
+                }
+            ]
+        }
+
+        def fake_req(method, path, token, payload=None):
+            if path == "/search":
+                return search_resp
+            return blocks_resp
+
+        store = get_connector_store(self.workspace)
+        runner = get_connector_runner(self.workspace)
+        conn = store.create_connector("notion", "工作区 Notion", {"token": "ntn_secret_123"})
+        self.assertEqual(store.get_connector(conn["id"], mask_secrets=True)["config"]["token"], "••••••")
+
+        with patch.object(NotionConnector, "_request_json", side_effect=fake_req):
+            res1 = runner.sync_connector(conn["id"])
+            res2 = runner.sync_connector(conn["id"])
+
+        self.assertEqual(res1["status"], "ok")
+        self.assertEqual(res1["ingested"], 1)
+        self.assertEqual(res1["todos_created"], 1)
+        # Second sync skips unchanged last_edited_time
+        self.assertEqual(res2["ingested"], 0)
+
+    def test_feishu_connector_chats_and_docx_sync(self):
+        from agent.connectors.feishu_connector import FeishuConnector
+
+        def fake_req(method, path, *, token="", payload=None):
+            if "tenant_access_token" in path:
+                return {"code": 0, "tenant_access_token": "t-feishu-token"}
+            if path.startswith("/im/v1/messages"):
+                return {
+                    "code": 0,
+                    "data": {
+                        "items": [
+                            {
+                                "message_id": "om_1001",
+                                "msg_type": "text",
+                                "create_time": "1766654400000",
+                                "sender": {"id": "ou_nina", "sender_type": "user"},
+                                "body": {"content": json.dumps({"text": "待办：2026-12-28 17:00 截止签署场地合同"})},
+                            },
+                            {
+                                "message_id": "om_bot",
+                                "msg_type": "text",
+                                "create_time": "1766654410000",
+                                "sender": {"id": "cli_bot", "sender_type": "app"},
+                                "body": {"content": json.dumps({"text": "机器人通知"})},
+                            },
+                        ]
+                    },
+                }
+            if "/docx/v1/documents/" in path:
+                return {"code": 0, "data": {"content": "项目周会纪要\n本周完成全源采集闭环与图谱检索。"}}
+            return {"code": 0, "data": {}}
+
+        store = get_connector_store(self.workspace)
+        runner = get_connector_runner(self.workspace)
+        conn = store.create_connector(
+            "feishu",
+            "核心研发群",
+            {
+                "app_id": "cli_demo",
+                "app_secret": "sec_demo",
+                "chat_ids": "oc_group1",
+                "doc_tokens": "doxcn123",
+            },
+        )
+        masked = store.get_connector(conn["id"], mask_secrets=True)
+        self.assertEqual(masked["config"]["app_secret"], "••••••")
+
+        with patch.object(FeishuConnector, "_request_json", side_effect=fake_req):
+            res = runner.sync_connector(conn["id"])
+
+        self.assertEqual(res["status"], "ok")
+        self.assertEqual(res["ingested"], 2)
+        self.assertEqual(res["todos_created"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()

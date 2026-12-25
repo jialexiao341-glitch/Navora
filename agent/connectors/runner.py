@@ -10,10 +10,12 @@ from typing import Any, Dict, List, Optional, Type
 
 from common.log import logger
 from agent.connectors.base import BaseConnector
+from agent.connectors.feishu_connector import FeishuConnector
 from agent.connectors.github_connector import GitHubConnector
 from agent.connectors.imap_connector import ImapEmailConnector
 from agent.connectors.local_audio import LocalAudioConnector
 from agent.connectors.local_folder import LocalFolderConnector
+from agent.connectors.notion_connector import NotionConnector
 from agent.connectors.store import ConnectorStore
 from agent.todo.service import ingest_todos_from_summary, resolve_assistant_db_path
 
@@ -22,6 +24,8 @@ CONNECTOR_CLASSES: Dict[str, Type[BaseConnector]] = {
     LocalAudioConnector.connector_type: LocalAudioConnector,
     GitHubConnector.connector_type: GitHubConnector,
     ImapEmailConnector.connector_type: ImapEmailConnector,
+    NotionConnector.connector_type: NotionConnector,
+    FeishuConnector.connector_type: FeishuConnector,
 }
 
 _lock = threading.Lock()

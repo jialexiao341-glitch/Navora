@@ -14,7 +14,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 from agent.connectors.base import RawEventDraft
 from agent.connectors.noise_filter import evaluate_noise
 
-VALID_CONNECTOR_TYPES = ("local_folder", "local_audio", "github", "imap_email")
+VALID_CONNECTOR_TYPES = ("local_folder", "local_audio", "github", "imap_email", "notion", "feishu")
 
 
 class ConnectorStore:
@@ -102,7 +102,7 @@ class ConnectorStore:
             d[dst] = val
         if mask_secrets:
             cfg = dict(d["config"])
-            for secret_key in ("token", "password", "api_key"):
+            for secret_key in ("token", "password", "api_key", "app_secret"):
                 if cfg.get(secret_key):
                     cfg[secret_key] = "••••••"
             d["config"] = cfg
@@ -196,7 +196,7 @@ class ConnectorStore:
             if "config" in fields and isinstance(fields["config"], dict):
                 merged = dict(cur["config"])
                 for k, v in fields["config"].items():
-                    if k in ("token", "password", "api_key") and v == "••••••":
+                    if k in ("token", "password", "api_key", "app_secret") and v == "••••••":
                         continue
                     merged[k] = v
                 sets.append("config_json = ?")

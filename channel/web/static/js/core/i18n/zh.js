@@ -1000,6 +1000,8 @@ window.__I18N_LOCALES__.zh = {
     sources_type_local: '本地文档目录',
     sources_type_github: 'GitHub Issues / PR',
     sources_type_imap: 'IMAP 邮箱 (Gmail/QQ/163)',
+    sources_type_notion: 'Notion 页面',
+    sources_type_feishu: '飞书群聊与云文档',
     sources_name_ph: '名称，如：项目笔记目录',
     sources_local_path_ph: '本地目录绝对路径，如 C:\\Users\\you\\Notes',
     sources_gh_repos_ph: '仓库列表（逗号分隔），如 owner/repo',

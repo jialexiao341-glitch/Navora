@@ -834,10 +834,14 @@ function onConnectorTypeChange() {
     const localEl = document.getElementById('conn-fields-local');
     const ghEl = document.getElementById('conn-fields-github');
     const imapEl = document.getElementById('conn-fields-imap');
+    const notionEl = document.getElementById('conn-fields-notion');
+    const feishuEl = document.getElementById('conn-fields-feishu');
     const isLocalPath = kind === 'local_folder' || kind === 'local_audio';
     if (localEl) localEl.classList.toggle('hidden', !isLocalPath);
     if (ghEl) ghEl.classList.toggle('hidden', kind !== 'github');
     if (imapEl) imapEl.classList.toggle('hidden', kind !== 'imap_email');
+    if (notionEl) notionEl.classList.toggle('hidden', kind !== 'notion');
+    if (feishuEl) feishuEl.classList.toggle('hidden', kind !== 'feishu');
 }
 
 function submitNewConnector(event) {
@@ -860,6 +864,14 @@ function submitNewConnector(event) {
         config.host = (document.getElementById('conn-imap-host')?.value || '').trim();
         config.username = (document.getElementById('conn-imap-user')?.value || '').trim();
         config.password = (document.getElementById('conn-imap-pass')?.value || '').trim();
+    } else if (kind === 'notion') {
+        config.token = (document.getElementById('conn-notion-token')?.value || '').trim();
+        config.query = (document.getElementById('conn-notion-query')?.value || '').trim();
+    } else if (kind === 'feishu') {
+        config.app_id = (document.getElementById('conn-feishu-app-id')?.value || '').trim();
+        config.app_secret = (document.getElementById('conn-feishu-app-secret')?.value || '').trim();
+        config.chat_ids = (document.getElementById('conn-feishu-chats')?.value || '').trim();
+        config.doc_tokens = (document.getElementById('conn-feishu-docs')?.value || '').trim();
     }
 
     fetch('/api/connectors', {
@@ -892,7 +904,11 @@ function _renderConnectorCard(c) {
             ? 'fa-envelope'
             : c.connector_type === 'local_audio'
                 ? 'fa-microphone-lines'
-                : 'fa-folder-open';
+                : c.connector_type === 'notion'
+                    ? 'fa-book-open'
+                    : c.connector_type === 'feishu'
+                        ? 'fa-comments'
+                        : 'fa-folder-open';
     const statusCls = c.last_status === 'error'
         ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
         : c.last_status === 'ok'
@@ -902,7 +918,11 @@ function _renderConnectorCard(c) {
         ? (c.config?.path || '')
         : c.connector_type === 'github'
             ? (c.config?.repos || '')
-            : `${c.config?.username || ''} @ ${c.config?.host || ''}`;
+            : c.connector_type === 'notion'
+                ? (c.config?.query ? `Notion · 过滤: ${c.config.query}` : 'Notion · 全部已授权页面')
+                : c.connector_type === 'feishu'
+                    ? [c.config?.chat_ids ? `群聊: ${c.config.chat_ids}` : '', c.config?.doc_tokens ? `文档: ${c.config.doc_tokens}` : ''].filter(Boolean).join(' · ')
+                    : `${c.config?.username || ''} @ ${c.config?.host || ''}`;
     return `
         <div class="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-panel flex flex-wrap items-center justify-between gap-3">
             <div class="min-w-0 flex-1">

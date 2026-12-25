@@ -1000,6 +1000,8 @@ window.__I18N_LOCALES__.en = {
     sources_type_local: 'Local Folder',
     sources_type_github: 'GitHub Issues / PR',
     sources_type_imap: 'IMAP Email (Gmail/Outlook)',
+    sources_type_notion: 'Notion Pages',
+    sources_type_feishu: 'Feishu Chats & Docs',
     sources_name_ph: 'Name, e.g. Project Notes',
     sources_local_path_ph: 'Absolute folder path, e.g. C:\\Users\\you\\Notes',
     sources_gh_repos_ph: 'Repos (comma-separated), e.g. owner/repo',

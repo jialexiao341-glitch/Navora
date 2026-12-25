@@ -140,6 +140,8 @@
                                                     <option value="local_audio" data-i18n="sources_type_audio">本地录音目录</option>
                                                     <option value="github" data-i18n="sources_type_github">GitHub Issues / PR</option>
                                                     <option value="imap_email" data-i18n="sources_type_imap">IMAP 邮箱 (Gmail/QQ/163)</option>
+                                                    <option value="notion" data-i18n="sources_type_notion">Notion 页面</option>
+                                                    <option value="feishu" data-i18n="sources_type_feishu">飞书群聊与云文档</option>
                                                 </select>
                                                 <input id="conn-name" type="text" required maxlength="80"
                                                        data-i18n-placeholder="sources_name_ph"
@@ -169,6 +171,16 @@
                                                 <input id="conn-imap-host" type="text" placeholder="IMAP Host (e.g. imap.gmail.com)" class="todos-input text-xs">
                                                 <input id="conn-imap-user" type="text" placeholder="Email / Username" class="todos-input text-xs">
                                                 <input id="conn-imap-pass" type="password" placeholder="App Password / 授权码" class="todos-input text-xs">
+                                            </div>
+                                            <div id="conn-fields-notion" class="hidden grid sm:grid-cols-2 gap-2">
+                                                <input id="conn-notion-token" type="password" placeholder="Notion Integration Token (ntn_... / secret_...)" class="todos-input text-xs">
+                                                <input id="conn-notion-query" type="text" placeholder="页面关键词过滤（可选，留空同步全部已授权页面）" class="todos-input text-xs">
+                                            </div>
+                                            <div id="conn-fields-feishu" class="hidden grid sm:grid-cols-2 gap-2">
+                                                <input id="conn-feishu-app-id" type="text" placeholder="飞书 App ID (cli_...)" class="todos-input text-xs">
+                                                <input id="conn-feishu-app-secret" type="password" placeholder="飞书 App Secret" class="todos-input text-xs">
+                                                <input id="conn-feishu-chats" type="text" placeholder="群聊 ID（逗号分隔，如 oc_xxx）" class="todos-input text-xs">
+                                                <input id="conn-feishu-docs" type="text" placeholder="云文档 Token（可选，逗号分隔）" class="todos-input text-xs">
                                             </div>
                                             <div class="flex items-center justify-between gap-2 pt-1">
                                                 <span id="conn-form-status" class="text-xs text-slate-500"></span>
