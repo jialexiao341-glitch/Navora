@@ -136,6 +136,35 @@ class TestConnectors(unittest.TestCase):
         updated_conn = store.get_connector(conn["id"])
         self.assertEqual(updated_conn["cursor"]["since"], "2026-12-25T09:00:00Z")
 
+    def test_github_connector_rate_limit_error_and_token_fallback(self):
+        import io
+        import urllib.error
+        from email.message import Message
+        from agent.connectors.github_connector import _resolve_github_token
+
+        # Env token fallback when config token is empty
+        with patch.dict("os.environ", {"GITHUB_TOKEN": "ghp_from_env"}, clear=False):
+            self.assertEqual(_resolve_github_token(""), "ghp_from_env")
+        self.assertEqual(_resolve_github_token("ghp_explicit"), "ghp_explicit")
+
+        # Friendly 403 rate-limit error message
+        hdrs = Message()
+        hdrs["X-RateLimit-Remaining"] = "0"
+        hdrs["X-RateLimit-Reset"] = "4102444800"
+        err = urllib.error.HTTPError(
+            "https://api.github.com/repos/acme/demo/issues",
+            403,
+            "rate limit exceeded",
+            hdrs,
+            io.BytesIO(b'{"message":"API rate limit exceeded for 1.2.3.4"}'),
+        )
+        conn = GitHubConnector({"repos": "acme/demo"})
+        with patch("agent.connectors.github_connector._resolve_github_token", return_value=""), \
+             patch.object(GitHubConnector, "_request_json", side_effect=err):
+            res = conn.sync({})
+        self.assertIn("匿名限流已用完", res.error)
+        self.assertIn("Personal Access Token", res.error)
+
     def test_imap_connector_uid_cursor_and_otp_filter(self):
         otp_msg = EmailMessage()
         otp_msg["Subject"] = "您的登录验证码"

@@ -916,6 +916,12 @@ function _renderConnectorCard(c) {
                 ${c.last_error ? `<p class="text-xs text-rose-500 mt-1">${escapeHtml(c.last_error)}</p>` : ''}
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
+                ${c.connector_type === 'github' ? `
+                <button type="button" onclick="updateGithubConnectorToken('${escapeHtml(c.id)}')"
+                        title="设置或更新 GitHub Token"
+                        class="p-1.5 rounded-lg text-slate-400 hover:text-primary-500 hover:bg-primary-500/10 cursor-pointer transition-colors">
+                    <i class="fas fa-key text-xs"></i>
+                </button>` : ''}
                 <button type="button" onclick="syncConnectorNow('${escapeHtml(c.id)}', this)"
                         class="todos-btn-anim px-2.5 py-1.5 rounded-lg bg-primary-500 hover:bg-primary-600 text-white text-xs font-medium cursor-pointer inline-flex items-center gap-1.5">
                     <i class="fas fa-rotate text-[10px]"></i><span>${escapeHtml(t('sources_sync_now'))}</span>
@@ -992,20 +998,42 @@ function syncConnectorNow(cid, btn) {
     })
         .then(r => r.json())
         .then(data => {
+            const isErr = !data || data.status !== 'success' || (data.result && data.result.status === 'error');
             const added = (data && data.result && typeof data.result.ingested === 'number') ? data.result.ingested : 0;
             if (btn) {
-                btn.classList.add('todos-btn-success');
-                btn.innerHTML = `<i class="fas fa-check text-[10px]"></i><span>${escapeHtml(t('sources_synced'))}${added > 0 ? ' +' + added : ''}</span>`;
+                if (isErr) {
+                    btn.innerHTML = origHtml;
+                } else {
+                    btn.classList.add('todos-btn-success');
+                    btn.innerHTML = `<i class="fas fa-check text-[10px]"></i><span>${escapeHtml(t('sources_synced'))}${added > 0 ? ' +' + added : ''}</span>`;
+                }
             }
             setTimeout(() => {
                 loadConnectorsView();
                 loadTodosList('today');
-            }, 900);
+            }, isErr ? 150 : 900);
         })
         .catch(() => {
             if (btn) btn.innerHTML = origHtml;
         })
         .finally(() => { if (btn) btn.disabled = false; });
+}
+
+function updateGithubConnectorToken(cid) {
+    const token = window.prompt('请输入 GitHub Personal Access Token（留空则自动使用本机 Git 凭据）：', '');
+    if (token === null) return;
+    fetch('/api/connectors/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: cid, config: { token: token.trim() } }),
+    })
+        .then(r => r.json())
+        .then(data => {
+            if (data && data.status === 'success') {
+                syncConnectorNow(cid, null);
+            }
+        })
+        .catch(() => {});
 }
 
 function deleteConnectorItem(cid) {
