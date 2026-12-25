@@ -76,16 +76,20 @@ function switchTodosTab(tab) {
     if (sourcesPane) sourcesPane.classList.toggle('hidden', target !== 'sources');
     if (workPane) workPane.classList.toggle('hidden', target !== 'work');
 
-    if (target === 'reviews') loadReviewsList();
-    else if (target === 'sources') {
+    if (target === 'reviews') {
+        loadReviewsList();
+        loadWorkQuota(false);
+    } else if (target === 'sources') {
         loadConnectorsView();
         loadSideReviewPreview();
+        loadWorkQuota(false);
     } else if (target === 'work') {
         loadWorkView();
         loadSideReviewPreview();
     } else {
         loadTodosList(target);
         loadSideReviewPreview();
+        loadWorkQuota(false);
     }
 }
 
@@ -508,15 +512,6 @@ function _renderQuotaRing(pct) {
     `;
 }
 
-function toggleWorkQuotaCard() {
-    const card = document.getElementById('work-quota-card');
-    if (!card) return;
-    card.classList.toggle('hidden');
-    if (!card.classList.contains('hidden')) {
-        loadWorkQuota(false);
-    }
-}
-
 function loadWorkQuota(forceRefresh) {
     const bodyEl = document.getElementById('work-quota-body');
     const localBar = document.getElementById('work-local-usage-bar');
@@ -534,39 +529,93 @@ function loadWorkQuota(forceRefresh) {
         .then(r => r.json())
         .then(data => {
             if (!data || data.status !== 'success') return;
-            const q = data.quota || {};
-            const groups = Array.isArray(q.groups) ? q.groups : [];
-            if (q.available && groups.length) {
-                bodyEl.innerHTML = groups.map(g => `
-                    <div class="space-y-2">
-                        <div class="text-[13px] font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(g.name)}</div>
-                        <div class="space-y-2">
-                            ${(g.buckets || []).map(b => `
-                                <div class="flex items-center justify-between gap-3">
-                                    <div class="min-w-0">
-                                        <div class="text-xs text-slate-600 dark:text-slate-300">${escapeHtml(b.label)}</div>
-                                        ${b.reset_label ? `<div class="text-[11px] text-slate-400">${escapeHtml(b.reset_label)}</div>` : ''}
-                                    </div>
-                                    <div class="flex items-center gap-2 shrink-0">
-                                        <span class="text-xs text-slate-500 dark:text-slate-300 tabular-nums">${escapeHtml(t('work_quota_remaining'))} ${b.remaining_pct}%</span>
-                                        ${_renderQuotaRing(b.remaining_pct)}
-                                    </div>
+            const agy = data.antigravity || data.quota || {};
+            const ds = data.deepseek || {};
+            const gem = data.gemini_cli || {};
+
+            const cards = [];
+
+            // Board 1: Antigravity
+            const agyGroups = Array.isArray(agy.groups) ? agy.groups : [];
+            const agyInner = (agy.available && agyGroups.length)
+                ? agyGroups.map(g => `
+                    <div class="space-y-1.5">
+                        <div class="text-[11px] font-semibold text-slate-600 dark:text-slate-300">${escapeHtml(g.name)}</div>
+                        ${(g.buckets || []).map(b => `
+                            <div class="flex items-center justify-between gap-2">
+                                <div class="min-w-0">
+                                    <div class="text-xs text-slate-700 dark:text-slate-200">${escapeHtml(b.label)}</div>
+                                    ${b.reset_label ? `<div class="text-[10px] text-slate-400">${escapeHtml(b.reset_label)}</div>` : ''}
                                 </div>
-                            `).join('')}
-                        </div>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <span class="text-xs text-slate-500 dark:text-slate-300 tabular-nums">${escapeHtml(t('work_quota_remaining'))} ${b.remaining_pct}%</span>
+                                    ${_renderQuotaRing(b.remaining_pct)}
+                                </div>
+                            </div>
+                        `).join('')}
                     </div>
-                `).join('');
-            } else {
-                bodyEl.innerHTML = `<p class="text-xs text-slate-400">${escapeHtml(q.error || t('work_quota_unavailable'))}</p>`;
-            }
+                `).join('<div class="my-2 border-t border-slate-100 dark:border-white/5"></div>')
+                : `<p class="text-[11px] text-slate-400">${escapeHtml(agy.error || t('work_quota_unavailable'))}</p>`;
+
+            cards.push(`
+                <section class="todos-side-card space-y-2.5">
+                    <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-white/10">
+                        <span class="text-xs font-semibold text-slate-800 dark:text-slate-100">Antigravity</span>
+                        <span class="w-2 h-2 rounded-full ${agy.available ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+                    </div>
+                    ${agyInner}
+                </section>
+            `);
+
+            // Board 2: DeepSeek (Navora default)
+            const balances = Array.isArray(ds.balances) ? ds.balances : [];
+            const dsInner = (ds.available && balances.length)
+                ? balances.map(b => `
+                    <div class="flex items-baseline justify-between gap-2">
+                        <span class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(ds.model || 'DeepSeek')}</span>
+                        <span class="text-base font-bold text-slate-800 dark:text-slate-100 tabular-nums">${escapeHtml(b.symbol || '')}${escapeHtml(b.total_balance)}</span>
+                    </div>
+                    <div class="flex items-center justify-between text-[10px] text-slate-400 tabular-nums">
+                        <span>充值 ${escapeHtml(b.symbol || '')}${escapeHtml(b.topped_up_balance)}</span>
+                        <span>赠送 ${escapeHtml(b.symbol || '')}${escapeHtml(b.granted_balance)}</span>
+                    </div>
+                `).join('')
+                : `<p class="text-[11px] text-slate-400">${escapeHtml(ds.error || '未获取 DeepSeek 余额')}</p>`;
+
+            cards.push(`
+                <section class="todos-side-card space-y-2">
+                    <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-white/10">
+                        <span class="text-xs font-semibold text-slate-800 dark:text-slate-100">DeepSeek</span>
+                        <span class="w-2 h-2 rounded-full ${ds.available ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+                    </div>
+                    ${dsInner}
+                </section>
+            `);
+
+            // Board 3: Gemini CLI (independent pool)
+            cards.push(`
+                <section class="todos-side-card space-y-1.5">
+                    <div class="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-100 dark:border-white/10">
+                        <span class="text-xs font-semibold text-slate-800 dark:text-slate-100">Gemini CLI</span>
+                        <span class="w-2 h-2 rounded-full ${gem.available ? 'bg-emerald-500' : 'bg-slate-400'}"></span>
+                    </div>
+                    <div class="flex items-center justify-between text-xs text-slate-600 dark:text-slate-300">
+                        <span>${escapeHtml(gem.auth_mode || '独立日配额')}</span>
+                        <span class="text-[11px] ${gem.available ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'}">${gem.available ? '已就绪' : '未安装'}</span>
+                    </div>
+                    <p class="text-[10px] text-slate-400">${escapeHtml(gem.note || '')}</p>
+                </section>
+            `);
+
+            bodyEl.innerHTML = cards.join('');
 
             if (localBar && data.local_usage) {
                 const u = data.local_usage;
                 localBar.innerHTML = `
-                    <span>${escapeHtml(t('work_usage_in'))}: <strong class="text-slate-700 dark:text-slate-200">${_formatTokenCount(u.input_tokens)}</strong></span>
-                    <span>${escapeHtml(t('work_usage_out'))}: <strong class="text-slate-700 dark:text-slate-200">${_formatTokenCount(u.output_tokens)}</strong></span>
-                    <span>${escapeHtml(t('work_usage_cache_hit'))}: <strong class="text-emerald-600 dark:text-emerald-400">${Number(u.cache_hit_rate || 0).toFixed(1)}%</strong></span>
-                    <span>${escapeHtml(t('work_usage_total'))}: <strong class="text-slate-700 dark:text-slate-200">${_formatTokenCount(u.total_tokens)}</strong></span>
+                    <div><span class="block text-[10px] text-slate-400">${escapeHtml(t('work_usage_in'))}</span><strong class="text-xs text-slate-700 dark:text-slate-200 tabular-nums">${_formatTokenCount(u.input_tokens)}</strong></div>
+                    <div><span class="block text-[10px] text-slate-400">${escapeHtml(t('work_usage_out'))}</span><strong class="text-xs text-slate-700 dark:text-slate-200 tabular-nums">${_formatTokenCount(u.output_tokens)}</strong></div>
+                    <div><span class="block text-[10px] text-slate-400">${escapeHtml(t('work_usage_cache_hit'))}</span><strong class="text-xs text-emerald-600 dark:text-emerald-400 tabular-nums">${Number(u.cache_hit_rate || 0).toFixed(1)}%</strong></div>
+                    <div><span class="block text-[10px] text-slate-400">${escapeHtml(t('work_usage_total'))}</span><strong class="text-xs text-slate-700 dark:text-slate-200 tabular-nums">${_formatTokenCount(u.total_tokens)}</strong></div>
                 `;
             }
         })

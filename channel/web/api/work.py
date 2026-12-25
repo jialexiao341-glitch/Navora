@@ -8,7 +8,11 @@ import web
 
 from agent.todo.service import get_todo_store
 from agent.work.orchestrator import get_work_orchestrator, get_work_store
-from agent.work.quota import fetch_antigravity_quota
+from agent.work.quota import (
+    fetch_antigravity_quota,
+    fetch_deepseek_balance,
+    get_gemini_cli_quota_info,
+)
 from agent.work.workers import detect_available_engines
 from channel.web.core._common import _require_auth
 from common.log import logger
@@ -62,10 +66,19 @@ class WorkQuotaHandler:
         try:
             params = web.input(refresh="0")
             force = str(params.refresh or "").strip().lower() in ("1", "true", "yes")
-            quota = fetch_antigravity_quota(force_refresh=force)
+            antigravity = fetch_antigravity_quota(force_refresh=force)
+            deepseek = fetch_deepseek_balance(force_refresh=force)
+            gemini_cli = get_gemini_cli_quota_info()
             local_usage = get_work_store().usage_summary()
             return json.dumps(
-                {"status": "success", "quota": quota, "local_usage": local_usage},
+                {
+                    "status": "success",
+                    "quota": antigravity,
+                    "antigravity": antigravity,
+                    "deepseek": deepseek,
+                    "gemini_cli": gemini_cli,
+                    "local_usage": local_usage,
+                },
                 ensure_ascii=False,
             )
         except Exception as e:
