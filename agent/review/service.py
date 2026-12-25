@@ -269,10 +269,16 @@ class ReviewService:
                 ).fetchall()
         return [self._row_to_dict(r) for r in rows]
 
-    def maybe_run_scheduled_reviews(self, now: Optional[datetime] = None) -> List[Dict[str, Any]]:
-        """Idempotently generate daily review after 22:00 and weekly review on Sunday after 22:00."""
+    def maybe_run_scheduled_reviews(
+        self,
+        now: Optional[datetime] = None,
+        *,
+        trigger_hour: int = 22,
+        trigger_minute: int = 0,
+    ) -> List[Dict[str, Any]]:
+        """Idempotently generate daily review after configured time and weekly review on Sunday."""
         dt = now or datetime.now()
-        if dt.hour < 22:
+        if (dt.hour, dt.minute) < (int(trigger_hour), int(trigger_minute)):
             return []
         generated: List[Dict[str, Any]] = []
         daily_key, _, _, _ = self.period_window("daily", dt)
@@ -304,25 +310,7 @@ def reset_review_service() -> None:
 
 
 def start_review_background_loop() -> None:
-    """Start a lightweight daemon thread that checks every 5 min for 22:00 daily/weekly reviews."""
-    global _bg_loop_started
-    with _service_lock:
-        if _bg_loop_started:
-            return
-        _bg_loop_started = True
+    """Delegate to the unified system automation background loop."""
+    from agent.automation.service import start_system_automation_loop
 
-    def _loop() -> None:
-        while True:
-            try:
-                svc = get_review_service()
-                created = svc.maybe_run_scheduled_reviews()
-                if created:
-                    logger.info(
-                        f"[Review] Auto-generated {len(created)} scheduled review(s): "
-                        f"{[r['period_key'] for r in created]}"
-                    )
-            except Exception as e:
-                logger.warning(f"[Review] Scheduled review check failed: {e}")
-            time.sleep(300)
-
-    threading.Thread(target=_loop, daemon=True, name="navora-review-scheduler").start()
+    start_system_automation_loop()

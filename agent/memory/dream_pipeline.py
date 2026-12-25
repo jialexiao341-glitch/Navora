@@ -444,19 +444,7 @@ def run_full_source_dream(
 
 
 def start_dream_background_loop(interval_seconds: int = 7200) -> None:
-    """Start background daemon thread running full-source Dreaming every 2 hours."""
-    global _dream_bg_started
-    with _lock:
-        if _dream_bg_started:
-            return
-        _dream_bg_started = True
+    """Delegate to the unified system automation background loop."""
+    from agent.automation.service import start_system_automation_loop
 
-    def _loop() -> None:
-        while True:
-            time.sleep(max(300, int(interval_seconds)))
-            try:
-                run_full_source_dream()
-            except Exception as e:
-                logger.warning(f"[DreamPipeline] Scheduled dream failed: {e}")
-
-    threading.Thread(target=_loop, daemon=True, name="navora-dream-pipeline").start()
+    start_system_automation_loop()

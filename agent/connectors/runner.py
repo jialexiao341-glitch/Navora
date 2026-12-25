@@ -173,22 +173,7 @@ def reset_connectors() -> None:
 
 
 def start_connector_background_loop() -> None:
-    """Start a lightweight background daemon thread checking due connectors every 2 minutes."""
-    global _bg_started
-    with _lock:
-        if _bg_started:
-            return
-        _bg_started = True
+    """Delegate to the unified system automation background loop."""
+    from agent.automation.service import start_system_automation_loop
 
-    def _loop() -> None:
-        while True:
-            try:
-                runner = get_connector_runner()
-                outcomes = runner.sync_due_connectors()
-                if outcomes:
-                    logger.info(f"[Connectors] Scheduled sync finished for {len(outcomes)} source(s)")
-            except Exception as e:
-                logger.warning(f"[Connectors] Background sync loop error: {e}")
-            time.sleep(120)
-
-    threading.Thread(target=_loop, daemon=True, name="navora-connectors-sync").start()
+    start_system_automation_loop()

@@ -1560,6 +1560,12 @@ class WebChannel(ChatChannel):
         port = int(os.environ.get("COW_WEB_PORT") or conf().get("web_port", 9899))
 
         self._cleanup_stale_voice_recordings()
+        try:
+            from agent.automation.service import start_system_automation_loop
+
+            start_system_automation_loop()
+        except Exception as e:
+            logger.warning(f"[WebChannel] Failed to auto-start system automations: {e}")
 
         def _log_startup_banner(scheme: str):
             """Announce the console. Only called once the socket is actually

@@ -204,9 +204,13 @@ class TodoRemindersHandler:
         _require_auth()
         web.header("Content-Type", "application/json; charset=utf-8")
         try:
-            start_review_background_loop()
+            from agent.automation.service import get_automation_service, start_system_automation_loop
+
+            start_system_automation_loop()
+            if not get_automation_service().is_enabled("sys_ddl_reminder_scan"):
+                return json.dumps({"status": "success", "reminders": []}, ensure_ascii=False)
             store = get_todo_store()
-            due = store.claim_due_reminders()
+            due = store.claim_due_reminders(high_confidence_only=True)
             return json.dumps(
                 {"status": "success", "reminders": due},
                 ensure_ascii=False,

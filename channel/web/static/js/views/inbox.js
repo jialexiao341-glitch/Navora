@@ -12,6 +12,9 @@ const inboxElement = id => document.getElementById(id);
 const inboxSources = {
     github_release: ['fa-code-branch', 'task_action_github_release'],
     feed_watch: ['fa-rss', 'task_action_feed_watch'],
+    system_connectors: ['fa-database', 'inbox_src_system_connectors'],
+    system_dreaming: ['fa-brain', 'inbox_src_system_dreaming'],
+    system_review: ['fa-book-open', 'inbox_src_system_review'],
 };
 
 function inboxStatus(id, key = '') {
@@ -183,6 +186,10 @@ async function markInboxItemRead(item) {
 
 async function openInboxTask(taskId) {
     if (!taskId) return;
+    if (String(taskId).startsWith('sys_')) {
+        if (typeof navigateTo === 'function') navigateTo('tasks', 'tasks');
+        return;
+    }
     try {
         const result = await fetch('/api/scheduler?agent_id=');
         const data = await result.json();

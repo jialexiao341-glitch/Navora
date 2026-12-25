@@ -448,14 +448,53 @@ class TodoStore:
             ),
         }
 
-    def claim_due_reminders(self, now_ts: Optional[float] = None) -> List[Dict[str, Any]]:
-        """Atomically claim todos whose reminder time has arrived and not yet fired."""
+    def _due_reminders_where_clause(self, high_confidence_only: bool) -> str:
+        if high_confidence_only:
+            # L2 anti-fatigue rule: pop notifications for confirmed active todos or urgent P0 items;
+            # low-confidence AI suggestions in 'inbox' stay silent until confirmed.
+            return (
+                "(status IN ('today', 'in_progress') OR (status = 'inbox' AND priority = 'p0'))"
+            )
+        return "status IN ('today', 'in_progress', 'inbox')"
+
+    def peek_due_reminders(
+        self,
+        now_ts: Optional[float] = None,
+        *,
+        high_confidence_only: bool = True,
+    ) -> List[Dict[str, Any]]:
+        """Non-destructively list due reminders (used by L2 scanner metrics)."""
         ts = float(now_ts if now_ts is not None else time.time())
+        status_clause = self._due_reminders_where_clause(high_confidence_only)
         with self._lock, self._connect() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT * FROM todos
-                WHERE status IN ('today', 'in_progress', 'inbox')
+                WHERE {status_clause}
+                  AND remind_ts IS NOT NULL
+                  AND remind_ts <= ?
+                  AND reminded_at IS NULL
+                ORDER BY due_ts ASC, remind_ts ASC
+                LIMIT 20
+                """,
+                (ts,),
+            ).fetchall()
+        return [self._row_to_dict(r) for r in rows]
+
+    def claim_due_reminders(
+        self,
+        now_ts: Optional[float] = None,
+        *,
+        high_confidence_only: bool = True,
+    ) -> List[Dict[str, Any]]:
+        """Atomically claim todos whose reminder time has arrived and not yet fired."""
+        ts = float(now_ts if now_ts is not None else time.time())
+        status_clause = self._due_reminders_where_clause(high_confidence_only)
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT * FROM todos
+                WHERE {status_clause}
                   AND remind_ts IS NOT NULL
                   AND remind_ts <= ?
                   AND reminded_at IS NULL

@@ -409,8 +409,150 @@ function runTaskNow(task, button) {
     });
 }
 
+function loadSystemAutomations() {
+    const listEl = document.getElementById('sys-automations-list');
+    if (!listEl) return Promise.resolve();
+    return fetch('/api/scheduler/system')
+        .then(r => r.json())
+        .then(data => {
+            if (!data || data.status !== 'success') return;
+            const items = data.automations || [];
+            listEl.innerHTML = '';
+            items.forEach(item => listEl.appendChild(renderSystemAutomationCard(item)));
+        })
+        .catch(() => {});
+}
+
+function renderSystemAutomationCard(item) {
+    const isEnabled = item.enabled !== false;
+    const isL2 = item.tier === 'L2';
+    const card = document.createElement('div');
+    card.className = 'bg-panel rounded-xl border border-slate-200 dark:border-white/10 p-3.5 flex flex-col gap-2.5 transition-opacity';
+    card.dataset.sysAutoId = item.id;
+    if (!isEnabled) card.classList.add('opacity-60');
+
+    const tierBadge = isL2
+        ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 font-medium">${t('sys_auto_tier_l2')}</span>`
+        : `<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-medium">${t('sys_auto_tier_l1')}</span>`;
+
+    const statusDotClass = !isEnabled
+        ? 'bg-slate-300 dark:bg-slate-600'
+        : item.last_status === 'error'
+            ? 'bg-red-500'
+            : item.running
+                ? 'bg-amber-400 animate-pulse'
+                : 'bg-emerald-500';
+
+    const toggleId = 'sys-toggle-' + item.id;
+    const lastRunText = item.last_run_at ? formatRunTime(Math.floor(item.last_run_at)) : t('sys_auto_never');
+    const nextRunText = isEnabled && item.next_run_at ? formatRunTime(Math.floor(item.next_run_at)) : '--';
+    const summaryText = item.last_status === 'error' && item.last_error
+        ? `<p class="text-[11px] text-red-500 line-clamp-1">${escapeHtml(item.last_error)}</p>`
+        : (item.last_summary
+            ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-1">${escapeHtml(item.last_summary)}</p>`
+            : '');
+
+    const scheduleControl = item.schedule_kind === 'daily_time'
+        ? `<label class="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+               <span>${t('sys_auto_daily_at')}</span>
+               <input type="time" class="sys-auto-time px-1.5 py-0.5 rounded border border-slate-200 dark:border-white/15 bg-transparent text-xs text-slate-700 dark:text-slate-200" value="${escapeHtml(item.trigger_time || '22:00')}">
+           </label>`
+        : `<label class="inline-flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+               <span>${t('sys_auto_every')}</span>
+               <input type="number" min="${item.min_interval_minutes || 1}" max="${item.max_interval_minutes || 1440}" class="sys-auto-interval w-16 px-1.5 py-0.5 rounded border border-slate-200 dark:border-white/15 bg-transparent text-xs text-slate-700 dark:text-slate-200" value="${item.interval_minutes || 30}">
+               <span>${t('sys_auto_minutes')}</span>
+           </label>`;
+
+    card.innerHTML = `
+        <div class="flex items-start gap-2">
+            <span class="mt-1.5 w-2 h-2 rounded-full shrink-0 ${statusDotClass}"></span>
+            <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="font-medium text-sm text-slate-700 dark:text-slate-200">${escapeHtml(item.name || item.id)}</span>
+                    ${tierBadge}
+                </div>
+                <p class="text-xs text-slate-400 dark:text-slate-500 mt-0.5 line-clamp-2">${escapeHtml(item.description || '')}</p>
+            </div>
+            <label class="relative inline-flex items-center cursor-pointer shrink-0" for="${toggleId}">
+                <input type="checkbox" id="${toggleId}" class="sr-only peer" ${isEnabled ? 'checked' : ''}>
+                <div class="w-9 h-5 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-primary-500 dark:bg-slate-600 dark:peer-checked:bg-primary-500"></div>
+            </label>
+        </div>
+        ${summaryText}
+        <div class="flex items-center justify-between gap-2 flex-wrap pt-1 border-t border-slate-100 dark:border-white/5">
+            ${scheduleControl}
+            <div class="flex items-center gap-2 ml-auto">
+                <span class="text-[11px] text-slate-400 dark:text-slate-500" title="${t('sys_auto_last_run')}: ${escapeHtml(lastRunText)}">${t('sys_auto_next_run')}: ${escapeHtml(nextRunText)}</span>
+                <button type="button" class="sys-auto-run px-2 py-1 rounded-md text-xs text-primary-500 hover:bg-primary-50 dark:hover:bg-primary-500/10 transition-colors cursor-pointer">
+                    <i class="fas fa-play mr-1"></i>${t('task_run_now')}
+                </button>
+            </div>
+        </div>`;
+
+    const checkbox = card.querySelector('#' + toggleId);
+    checkbox?.addEventListener('change', () => {
+        updateSystemAutomation(item.id, { enabled: checkbox.checked }, () => {
+            checkbox.checked = !checkbox.checked;
+        });
+    });
+
+    const intervalInput = card.querySelector('.sys-auto-interval');
+    intervalInput?.addEventListener('change', () => {
+        const val = parseInt(intervalInput.value, 10);
+        if (isNaN(val)) return;
+        updateSystemAutomation(item.id, { interval_minutes: val }, () => {
+            intervalInput.value = item.interval_minutes || 30;
+        });
+    });
+
+    const timeInput = card.querySelector('.sys-auto-time');
+    timeInput?.addEventListener('change', () => {
+        if (!timeInput.value) return;
+        updateSystemAutomation(item.id, { trigger_time: timeInput.value }, () => {
+            timeInput.value = item.trigger_time || '22:00';
+        });
+    });
+
+    const runBtn = card.querySelector('.sys-auto-run');
+    runBtn?.addEventListener('click', () => {
+        const origHtml = runBtn.innerHTML;
+        runBtn.disabled = true;
+        runBtn.innerHTML = `<i class="fas fa-spinner fa-spin mr-1"></i>${t('sys_auto_running')}`;
+        fetch('/api/scheduler/system/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: item.id }),
+        }).then(r => r.json()).then(res => {
+            if (res.status !== 'success') throw new Error(res.message || 'failed');
+            loadSystemAutomations();
+        }).catch(() => {
+            runBtn.innerHTML = `<i class="fas fa-triangle-exclamation mr-1"></i>${t('task_run_failed')}`;
+            setTimeout(() => {
+                runBtn.innerHTML = origHtml;
+                runBtn.disabled = false;
+            }, 1800);
+        });
+    });
+
+    return card;
+}
+
+function updateSystemAutomation(id, patch, onFail) {
+    fetch('/api/scheduler/system/update', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, ...patch }),
+    }).then(r => r.json()).then(res => {
+        if (res.status !== 'success') throw new Error(res.message || 'update failed');
+        loadSystemAutomations();
+    }).catch(() => {
+        if (typeof onFail === 'function') onFail();
+    });
+}
+
 function loadTasksView() {
     if (tasksLoaded) return;
+    loadSystemAutomations();
     // The list tags each task with an owning Agent; make sure the roster is in
     // hand first so findAgent()/multiAgentMode() can resolve the avatar + name.
     const rosterReady = agentCatalog.length ? Promise.resolve() : loadAgentCatalog();

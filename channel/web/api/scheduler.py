@@ -796,3 +796,75 @@ class SchedulerCreateHandler:
         except Exception as e:
             logger.error(f"[WebChannel] Scheduler create error: {e}")
             return json.dumps({"status": "error", "message": str(e)})
+
+
+class SchedulerSystemHandler:
+    """List built-in L1/L2 system automations and their live run status."""
+
+    def GET(self):
+        _require_auth()
+        web.header('Content-Type', 'application/json; charset=utf-8')
+        try:
+            from agent.automation.service import get_automation_service, start_system_automation_loop
+
+            start_system_automation_loop()
+            items = get_automation_service().list_automations()
+            return json.dumps({"status": "success", "automations": items}, ensure_ascii=False)
+        except Exception as e:
+            logger.error(f"[WebChannel] Scheduler system GET error: {e}")
+            return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
+
+
+class SchedulerSystemUpdateHandler:
+    """Toggle or adjust schedule settings for a built-in system automation."""
+
+    def POST(self):
+        _require_auth()
+        web.header('Content-Type', 'application/json; charset=utf-8')
+        try:
+            from agent.automation.service import get_automation_service
+
+            raw = web.data()
+            body = json.loads(raw.decode('utf-8')) if raw else {}
+            aid = (body.get("id") or "").strip()
+            if not aid:
+                return json.dumps({"status": "error", "message": "id required"}, ensure_ascii=False)
+            kwargs = {}
+            if "enabled" in body:
+                kwargs["enabled"] = bool(body["enabled"])
+            if "interval_minutes" in body and body["interval_minutes"] is not None:
+                kwargs["interval_minutes"] = int(body["interval_minutes"])
+            if "trigger_time" in body and body["trigger_time"] is not None:
+                kwargs["trigger_time"] = str(body["trigger_time"])
+            updated = get_automation_service().update_automation(aid, **kwargs)
+            if updated is None:
+                return json.dumps({"status": "error", "message": f"Automation '{aid}' not found"}, ensure_ascii=False)
+            return json.dumps({"status": "success", "automation": updated}, ensure_ascii=False)
+        except ValueError as e:
+            return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
+        except Exception as e:
+            logger.error(f"[WebChannel] Scheduler system update error: {e}")
+            return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
+
+
+class SchedulerSystemRunHandler:
+    """Trigger a built-in system automation immediately."""
+
+    def POST(self):
+        _require_auth()
+        web.header('Content-Type', 'application/json; charset=utf-8')
+        try:
+            from agent.automation.service import get_automation_service
+
+            raw = web.data()
+            body = json.loads(raw.decode('utf-8')) if raw else {}
+            aid = (body.get("id") or "").strip()
+            if not aid:
+                return json.dumps({"status": "error", "message": "id required"}, ensure_ascii=False)
+            result = get_automation_service().run_automation(aid, trigger="manual")
+            return json.dumps({"status": "success", **result}, ensure_ascii=False)
+        except KeyError as e:
+            return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)
+        except Exception as e:
+            logger.error(f"[WebChannel] Scheduler system run error: {e}")
+            return json.dumps({"status": "error", "message": str(e)}, ensure_ascii=False)

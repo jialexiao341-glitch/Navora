@@ -38,14 +38,37 @@
 
                         <div class="console-shell-scroll">
                             <!-- Tasks pane -->
-                            <div id="tasks-pane">
-                                <div id="tasks-empty" class="flex flex-col items-center justify-center py-20">
-                                    <div class="w-16 h-16 rounded-2xl bg-rose-50 dark:bg-rose-900/20 flex items-center justify-center mb-4">
-                                        <i class="fas fa-clock text-rose-400 text-xl"></i>
+                            <div id="tasks-pane" class="space-y-6">
+                                <!-- Built-in System Automations (L1/L2) -->
+                                <section id="sys-automations-section" class="space-y-3">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <div class="min-w-0">
+                                            <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                                                <i class="fas fa-bolt text-primary-500 text-xs"></i>
+                                                <span data-i18n="sys_auto_title">系统自动化</span>
+                                            </h3>
+                                            <p class="text-xs text-slate-400 dark:text-slate-500 mt-0.5" data-i18n="sys_auto_desc">应用启动即自动运转的 L1 只读沉淀与 L2 防打扰巡检，产出静默汇入收件箱</p>
+                                        </div>
                                     </div>
-                                    <p class="text-slate-500 dark:text-slate-400 font-medium">Loading...</p>
-                                </div>
-                                <div id="tasks-list" class="grid gap-4 hidden"></div>
+                                    <div id="sys-automations-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+                                </section>
+
+                                <!-- User Custom Scheduled Tasks -->
+                                <section class="space-y-3">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <h3 class="text-sm font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                                            <i class="fas fa-calendar-days text-slate-400 text-xs"></i>
+                                            <span data-i18n="custom_tasks_title">自定义定时任务</span>
+                                        </h3>
+                                    </div>
+                                    <div id="tasks-empty" class="flex flex-col items-center justify-center py-14">
+                                        <div class="w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-900/20 flex items-center justify-center mb-3">
+                                            <i class="fas fa-clock text-rose-400 text-lg"></i>
+                                        </div>
+                                        <p class="text-slate-500 dark:text-slate-400 font-medium text-sm">Loading...</p>
+                                    </div>
+                                    <div id="tasks-list" class="grid gap-4 hidden"></div>
+                                </section>
                             </div>
 
                             <!-- History (execution records) pane -->
