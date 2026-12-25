@@ -258,5 +258,31 @@ html:not([data-default-palette]) #sidebar .sidebar-item.active .item-icon { colo
 html:not([data-default-palette]):not(.dark) #chat-composer,
 html:not([data-default-palette]):not(.dark) .main-content > header { background:rgb(var(--cw-slate-50)); }
 html:not([data-default-palette]):not(.dark) .composer-card { background:rgb(var(--cw-slate-100)); }
+
+/* Ambient frosted-glass finish for Frost Glass and Wisteria light themes */
+html[data-color-theme="frost-glass"]:not(.dark) .main-content {
+    background: linear-gradient(135deg, #e8eef9 0%, #f1ecfa 52%, #e6f0fa 100%);
+}
+html[data-color-theme="frost-glass"]:not(.dark) #sidebar {
+    background: rgba(244, 247, 254, 0.82);
+    backdrop-filter: blur(18px) saturate(1.35);
+    border-right: 1px solid rgba(148, 163, 184, 0.28);
+}
+html[data-color-theme="frost-glass"]:not(.dark) .main-content > header {
+    background: rgba(255, 255, 255, 0.62);
+    backdrop-filter: blur(14px);
+}
+html[data-color-theme="wisteria-mist"]:not(.dark) .main-content {
+    background: linear-gradient(135deg, #efebf9 0%, #f5f0fa 52%, #eaeff9 100%);
+}
+html[data-color-theme="wisteria-mist"]:not(.dark) #sidebar {
+    background: rgba(247, 244, 253, 0.84);
+    backdrop-filter: blur(18px) saturate(1.3);
+    border-right: 1px solid rgba(139, 92, 246, 0.20);
+}
+html[data-color-theme="wisteria-mist"]:not(.dark) .main-content > header {
+    background: rgba(252, 250, 255, 0.65);
+    backdrop-filter: blur(14px);
+}
 html:not([data-default-palette]):not(.dark) .composer-card:focus-within { background:rgb(var(--cw-panel)); }
 html:not([data-default-palette]):not(.dark) .example-card { border-color:rgb(var(--cw-slate-200)); color:rgb(var(--cw-slate-800)); }

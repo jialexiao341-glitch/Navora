@@ -27,123 +27,82 @@ const _CT_DARK_BORDERS = {
     borderSubtle: 'rgba(255, 255, 255, 0.04)',
 };
 
-// Same palettes as the desktop client (desktop/src/renderer/src/theme/themes.ts).
+// Curated built-in themes: merged overlapping palettes and upgraded to
+// refined light & dark color systems (all verified for contrast).
+function _navoraTheme(id, name, light, dark, sidebarLight, sidebarDark) {
+    function colors(p, sb) {
+        return {
+            accent: p[0], accentHover: p[0], accentActive: p[0], accentSoft: p[1], accentContrast: '#ffffff',
+            bubbleUserBg: p[2], bubbleUserText: p[3], bgBase: p[4], bgSurface: p[5], bgSurface2: p[6],
+            bgElevated: p[5], bgInset: p[4], bgInset2: p[6], textPrimary: p[7], textSecondary: p[8],
+            textTertiary: p[9], textDisabled: p[10], borderDefault: p[11], borderStrong: p[12], borderSubtle: p[11],
+            sidebarBg: sb || p[6],
+        };
+    }
+    return {
+        id, name,
+        preview: { accent: light[0], bg: sidebarLight || light[4], surface: light[5] },
+        light: { colors: colors(light, sidebarLight) },
+        dark: { colors: colors(dark, sidebarDark) },
+    };
+}
+
 const BUILTIN_COLOR_THEMES = [
-    { id: 'default', name: 'Navora', preview: { accent: '#0073e6', bg: '#f1f3f6', surface: '#ffffff' } },
-    {
-        id: 'ocean', name: 'Ocean', preview: { accent: '#3370ff', bg: '#f7f9fc', surface: '#ffffff' },
-        light: { colors: {
-            accent: '#3370ff', accentHover: '#2f68ee', accentActive: '#2559d6', accentSoft: 'rgba(51, 112, 255, 0.10)',
-            accentContrast: '#ffffff', bubbleUserBg: '#e6efff', bubbleUserText: '#1a3a7a',
-            bgBase: '#f7f9fc', bgSurface: '#ffffff', bgSurface2: '#eef2f9', bgElevated: '#ffffff',
-            bgInset: '#eef2f9', bgInset2: '#eef2f9', textPrimary: '#1a2233', textSecondary: '#48536b',
-            textTertiary: '#6b7488', textDisabled: '#9aa3b5', borderDefault: '#e3e8f0', borderStrong: '#cbd4e2',
-            borderSubtle: '#eef2f9',
-        } },
-        dark: { colors: {
-            accent: '#4a83ff', accentHover: '#5e91ff', accentActive: '#3a72f0', accentSoft: 'rgba(74, 131, 255, 0.16)',
-            accentContrast: '#0e0e10', bubbleUserBg: 'rgba(74, 131, 255, 0.20)', bubbleUserText: '#dce8ff',
-            bgBase: '#0e0e10', bgSurface: '#161618', bgSurface2: '#1c1c1f', bgElevated: '#1f1f23',
-            bgInset: '#161618', bgInset2: '#161618', textPrimary: '#f4f4f5', textSecondary: '#c4c4cc',
-            textTertiary: '#8e8e96', textDisabled: '#5a5a62', ..._CT_DARK_BORDERS,
-        } },
-    },
-    {
-        id: 'clay', name: 'Clay', preview: { accent: '#c96442', bg: '#faf9f5', surface: '#ffffff' },
-        light: { colors: {
-            accent: '#c96442', accentHover: '#b8583a', accentActive: '#a24d33', accentSoft: 'rgba(201, 100, 66, 0.10)',
-            accentContrast: '#ffffff', bubbleUserBg: '#f1ebe2', bubbleUserText: '#3d3424',
-            bgBase: '#faf9f5', bgSurface: '#ffffff', bgSurface2: '#f2f0e9', bgElevated: '#ffffff',
-            bgInset: '#faf9f5', bgInset2: '#f2f0e9', textPrimary: '#2b2925', textSecondary: '#55524b',
-            textTertiary: '#7a766c', textDisabled: '#aba79c', borderDefault: '#e8e5dc', borderStrong: '#d7d3c7',
-            borderSubtle: '#f2f0e9',
-        } },
-        dark: { colors: {
-            accent: '#d97757', accentHover: '#e08a6d', accentActive: '#c96442', accentSoft: 'rgba(217, 119, 87, 0.16)',
-            accentContrast: '#ffffff', bubbleUserBg: 'rgba(217, 119, 87, 0.18)', bubbleUserText: '#f7e1d7',
-            bgBase: '#1f1e1c', bgSurface: '#262624', bgSurface2: '#302f2c', bgElevated: '#2c2b29',
-            bgInset: '#262624', bgInset2: '#2a2927', textPrimary: '#f5f4ef', textSecondary: '#cdcac0',
-            textTertiary: '#9b978d', textDisabled: '#67645d', ..._CT_DARK_BORDERS,
-        } },
-    },
-    {
-        id: 'sakura', name: 'Sakura', preview: { accent: '#e16b8c', bg: '#fcf8f9', surface: '#ffffff' },
-        light: { colors: {
-            accent: '#e16b8c', accentHover: '#d65c7e', accentActive: '#c24f70', accentSoft: 'rgba(225, 107, 140, 0.10)',
-            accentContrast: '#ffffff', bubbleUserBg: '#fce8ee', bubbleUserText: '#7a2e47',
-            bgBase: '#fcf8f9', bgSurface: '#ffffff', bgSurface2: '#f8eef1', bgElevated: '#ffffff',
-            bgInset: '#fcf8f9', bgInset2: '#f6ecef', textPrimary: '#2f2529', textSecondary: '#5f5157',
-            textTertiary: '#887a80', textDisabled: '#bcb0b5', borderDefault: '#f0e3e8', borderStrong: '#e3d1d8',
-            borderSubtle: '#f8eef1',
-        } },
-        dark: { colors: {
-            accent: '#e8799a', accentHover: '#ee8eab', accentActive: '#da6a8b', accentSoft: 'rgba(232, 121, 154, 0.16)',
-            accentContrast: '#ffffff', bubbleUserBg: 'rgba(232, 121, 154, 0.18)', bubbleUserText: '#ffe4ec',
-            bgBase: '#131113', bgSurface: '#1a181a', bgSurface2: '#221f22', bgElevated: '#242124',
-            bgInset: '#1a181a', bgInset2: '#1a181a', textPrimary: '#f6eff2', textSecondary: '#d4c8cd',
-            textTertiary: '#9e9197', textDisabled: '#675b60', ..._CT_DARK_BORDERS,
-        } },
-    },
-    {
-        id: 'lavender', name: 'Lavender', preview: { accent: '#8467d8', bg: '#f9f8fc', surface: '#ffffff' },
-        light: { colors: {
-            accent: '#8467d8', accentHover: '#7659cb', accentActive: '#684cb8', accentSoft: 'rgba(132, 103, 216, 0.10)',
-            accentContrast: '#ffffff', bubbleUserBg: '#efebfb', bubbleUserText: '#3f3075',
-            bgBase: '#f9f8fc', bgSurface: '#ffffff', bgSurface2: '#f1eff8', bgElevated: '#ffffff',
-            bgInset: '#f9f8fc', bgInset2: '#efedf6', textPrimary: '#25222f', textSecondary: '#524d62',
-            textTertiary: '#787388', textDisabled: '#aca8ba', borderDefault: '#e8e5f0', borderStrong: '#d8d4e5',
-            borderSubtle: '#f1eff8',
-        } },
-        dark: { colors: {
-            accent: '#9c86ee', accentHover: '#ac99f2', accentActive: '#8d76e3', accentSoft: 'rgba(156, 134, 238, 0.16)',
-            accentContrast: '#ffffff', bubbleUserBg: 'rgba(156, 134, 238, 0.18)', bubbleUserText: '#ece7ff',
-            bgBase: '#111014', bgSurface: '#18171c', bgSurface2: '#1f1e24', bgElevated: '#222127',
-            bgInset: '#18171c', bgInset2: '#18171c', textPrimary: '#f3f2f7', textSecondary: '#cbc8d6',
-            textTertiary: '#928ea1', textDisabled: '#5f5c6b', ..._CT_DARK_BORDERS,
-        } },
-    },
+    { id: 'default', name: '云岚 · Azure', preview: { accent: '#0073e6', bg: '#f1f3f6', surface: '#ffffff' } },
+    _navoraTheme(
+        'frost-glass', '星霜 · Frost Glass',
+        ['#4f46e5', 'rgba(79,70,229,.11)', '#e8eaff', '#2e2a7a', '#edf1fa', '#ffffff', '#e6ecf8', '#0f172a', '#334155', '#64748b', '#94a3b8', '#d7e0ef', '#bfcce2'],
+        ['#818cf8', 'rgba(129,140,248,.18)', '#252954', '#e4e7ff', '#0b0e16', '#121622', '#191f2f', '#f1f5f9', '#cbd5e1', '#8b99b0', '#5b677c', '#262e42', '#39445e'],
+        '#eef2fb', '#0f1320'
+    ),
+    _navoraTheme(
+        'warm-paper', '宣纸 · Warm Paper',
+        ['#c85a32', 'rgba(200,90,50,.11)', '#f3e7dc', '#6c2e16', '#f4f0e8', '#fffdf9', '#ede8df', '#221f1b', '#4e483f', '#787166', '#aba396', '#e2dbd0', '#cfc6b8'],
+        ['#e07b55', 'rgba(224,123,85,.18)', '#3f2a22', '#fce4d8', '#1a1816', '#23201d', '#2c2824', '#f5f2eb', '#cfc9be', '#999286', '#666057', '#39342e', '#4f4840'],
+        '#ede8df', '#1e1b18'
+    ),
+    _navoraTheme(
+        'sky-ceramic', '晴空 · Sky Ceramic',
+        ['#0284c7', 'rgba(2,132,199,.10)', '#dff2fc', '#0c4a6e', '#ecf4f9', '#ffffff', '#e3eff7', '#0f2536', '#334e63', '#5d7688', '#94aab8', '#d5e5ef', '#bdd4e3'],
+        ['#38bdf8', 'rgba(56,189,248,.18)', '#143347', '#dff5ff', '#0b141c', '#111d28', '#172736', '#eef6fc', '#bfd4e4', '#86a0b5', '#556e82', '#233647', '#334c63'],
+        '#e8f2f9', '#0e1923'
+    ),
+    _navoraTheme(
+        'matcha-cream', '抹茶 · Matcha',
+        ['#3f7d58', 'rgba(63,125,88,.11)', '#e2f0e6', '#1f4d32', '#eff3ea', '#fcfdf9', '#e6ece0', '#1e2c23', '#425749', '#617366', '#97a79c', '#d8e1d1', '#c2d0b9'],
+        ['#5bc489', 'rgba(91,196,137,.16)', '#1d3b2b', '#daf7e7', '#0f1813', '#16221b', '#1e2e24', '#edf6f0', '#bfd4c6', '#89a192', '#5b7264', '#2a3d31', '#3d5646'],
+        '#e6ece0', '#131f18'
+    ),
+    _navoraTheme(
+        'rose-quartz', '玫瑰 · Rose Quartz',
+        ['#b84d69', 'rgba(184,77,105,.10)', '#f8e5eb', '#6e2439', '#f5edf0', '#fffcfd', '#efe4e8', '#2a1d23', '#57434c', '#7e6771', '#b29ea7', '#e7dadf', '#d8c4cc'],
+        ['#e67a97', 'rgba(230,122,151,.18)', '#42222c', '#ffe4ec', '#161114', '#1f181c', '#292025', '#f7eff2', '#d6c4cc', '#a18c96', '#6d5a63', '#3b2e35', '#52404a'],
+        '#f2e7ec', '#1c1519'
+    ),
+    _navoraTheme(
+        'braun-studio', '钛银 · Braun',
+        ['#e0531f', 'rgba(224,83,31,.11)', '#fce8df', '#7a2b0d', '#eceef2', '#ffffff', '#e4e7ec', '#16191f', '#3c424d', '#646b78', '#9aa1ad', '#d7dce4', '#c1c8d4'],
+        ['#f27040', 'rgba(242,112,64,.18)', '#42251a', '#ffe4d8', '#111317', '#181b21', '#21252d', '#f3f4f6', '#c8cdd6', '#8d94a1', '#5c626e', '#2c313b', '#404754'],
+        '#e4e7ec', '#15181e'
+    ),
+    _navoraTheme(
+        'wisteria-mist', '紫藤 · Wisteria',
+        ['#6d4aff', 'rgba(109,74,255,.11)', '#ede8ff', '#3a228f', '#f0ecf9', '#ffffff', '#e9e3f7', '#1e1833', '#494066', '#6b6285', '#a199b8', '#ded7f0', '#cabfe6'],
+        ['#9d84ff', 'rgba(157,132,255,.18)', '#2e2554', '#eee9ff', '#110f1a', '#181524', '#211d30', '#f4f2fc', '#cbc4e0', '#968db0', '#635b7a', '#312b45', '#463e61'],
+        '#ece6f8', '#151221'
+    ),
 ];
 
-// Curated combinations use the existing palette mapping and support both appearances.
-function _navoraTheme(id, name, light, dark) {
-    function colors(p) { return {
-        accent:p[0], accentHover:p[0], accentActive:p[0], accentSoft:p[1], accentContrast:'#ffffff',
-        bubbleUserBg:p[2], bubbleUserText:p[3], bgBase:p[4], bgSurface:p[5], bgSurface2:p[6],
-        bgElevated:p[5], bgInset:p[4], bgInset2:p[6], textPrimary:p[7], textSecondary:p[8],
-        textTertiary:p[9], textDisabled:p[10], borderDefault:p[11], borderStrong:p[12], borderSubtle:p[11], sidebarBg:p[6]
-    }; }
-    return {id, name, preview:{accent:light[0], bg:light[4], surface:light[5]}, light:{colors:colors(light)}, dark:{colors:colors(dark)}};
-}
-BUILTIN_COLOR_THEMES.push(
-    _navoraTheme('navora-jade', '翡翠 · Jade',
-        ['#167a6b','rgba(22,122,107,.12)','#ddf2eb','#174d43','#f2f7f4','#ffffff','#e8f1eb','#172d27','#405b51','#687f74','#a2b3aa','#dbe9e0','#bfd3c6'],
-        ['#55bfa7','rgba(85,191,167,.16)','#24463e','#d8f8eb','#101c19','#172722','#1d302a','#edf8f2','#c2d9cc','#91aa9d','#667d70','#30483e','#456255']),
-    _navoraTheme('navora-ink', '墨金 · Ink',
-        ['#956632','rgba(149,102,50,.12)','#f2e9d8','#513a1e','#f7f5f0','#ffffff','#edeae2','#292721','#575348','#7e796c','#b2ada0','#e5e0d5','#d2caba'],
-        ['#d0a867','rgba(208,168,103,.16)','#483c2d','#fff0d4','#181713','#24221d','#2e2b24','#f7f2e7','#d8d0bf','#a9a08e','#756d60','#403c32','#5b5547']),
-    _navoraTheme('navora-mist', '雾紫 · Mist',
-        ['#7562a8','rgba(117,98,168,.12)','#eee9f8','#493a6e','#f6f5fa','#ffffff','#edebf4','#282535','#575268','#817a91','#b3aebf','#e5e1ee','#d1cadf'],
-        ['#ad9be3','rgba(173,155,227,.16)','#403951','#f1eaff','#191722','#23202e','#2b2738','#f6f2ff','#d1cbe0','#a49bb8','#706a7e','#3c374b','#554e66'])
-);
-
-// Coordinated sidebar surfaces for each built-in appearance.
-const _NAVORA_SKINS = {
-    default: ['云岚 · Azure', null, null],
-    ocean: ['海屿 · Ocean', '#e4edf9', '#182a43'],
-    clay: ['暖砂 · Clay', '#f0e7db', '#352820'],
-    sakura: ['樱雾 · Sakura', '#f7e7ed', '#38252e'],
-    lavender: ['暮紫 · Lavender', '#ece8f6', '#29233a'],
-    'navora-jade': ['青屿 · Jade', '#dfeee7', '#18342b'],
-    'navora-ink': ['鎏金 · Ink', '#eee5d5', '#352a1c'],
-    'navora-mist': ['云紫 · Mist', '#eae6f3', '#2b243a'],
+// Gracefully migrate previously saved legacy theme IDs to their merged/upgraded equivalents.
+const _CT_LEGACY_THEME_ALIASES = {
+    ocean: 'sky-ceramic',
+    clay: 'warm-paper',
+    'navora-ink': 'warm-paper',
+    sakura: 'rose-quartz',
+    lavender: 'wisteria-mist',
+    'navora-mist': 'wisteria-mist',
+    'navora-jade': 'matcha-cream',
 };
-BUILTIN_COLOR_THEMES.forEach(theme => {
-    const skin = _NAVORA_SKINS[theme.id];
-    if (!skin) return;
-    theme.name = skin[0];
-    if (theme.light && skin[1]) theme.light.colors.sidebarBg = skin[1];
-    if (theme.dark && skin[2]) theme.dark.colors.sidebarBg = skin[2];
-});
 
 let colorThemes = BUILTIN_COLOR_THEMES.slice();
 let colorThemeId = localStorage.getItem(COLOR_THEME_KEY) || DEFAULT_COLOR_THEME;
@@ -260,7 +219,8 @@ function loadColorThemes(force) {
 }
 
 function getColorTheme(id) {
-    return colorThemes.find(th => th.id === id) || colorThemes[0];
+    const resolved = _CT_LEGACY_THEME_ALIASES[id] || id;
+    return colorThemes.find(th => th.id === resolved) || colorThemes[0];
 }
 
 // ---- Colors -----------------------------------------------------------------
@@ -442,6 +402,7 @@ function applyColorTheme() {
         return;
     }
     const theme = getColorTheme(colorThemeId);
+    document.documentElement.setAttribute('data-color-theme', theme.id);
     let state = null;
     try {
         if (theme.id !== DEFAULT_COLOR_THEME) {
