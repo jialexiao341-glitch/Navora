@@ -396,12 +396,28 @@ flowchart TD
 - [x] **全站 UI 边框规范与主题升级**：新增 [`console-shell.css`](../../channel/web/static/css/console-shell.css) 统一全站 12 个视图的 `6px` 贴边边框与待办式工作台布局；合并冗余配色并上线 8 套高对比度明暗双态主题（含星霜、宣纸、晴空、抹茶、玫瑰、钛银、紫藤）
 - [x] **GitHub 连接器凭据自动发现与 ETag 缓存**：支持自动复用本机 `GITHUB_TOKEN` / `gh auth token` / `git credential` 凭据并启用 `If-None-Match` 条件请求，解决匿名 403 限流问题
 - [x] **记忆图谱精准度升级与主对话 GraphRAG**：修复中文提交动词误抽为人物实体的问题，补充实体重命名/合并/删除 API 与前端交互，并将双时态图谱与语音灵感接入 [`memory_search.py`](../../agent/tools/memory/memory_search.py) 主对话检索工具
-- [x] **Notion 与飞书开放平台被动连接器**：新增 [`notion_connector.py`](../../agent/connectors/notion_connector.py) 与 [`feishu_connector.py`](../../agent/connectors/feishu_connector.py)，补齐 6 大零风控开放数据源（本地文档 / 本地录音 / GitHub / IMAP 邮箱 / Notion / 飞书），全量回归 `23/23` Python 单测 + `86/86` 前端测试全部通过
+- [x] **Notion 与飞书开放平台被动连接器**：新增 [`notion_connector.py`](../../agent/connectors/notion_connector.py) 与 [`feishu_connector.py`](../../agent/connectors/feishu_connector.py)，补齐 6 大零风控开放数据源（本地文档 / 本地录音 / GitHub / IMAP 邮箱 / Notion / 飞书）
+- [x] **Work 多模型选择器与对话交付完结回写**：支持为执行者（Maker）与核对者（Checker）独立选择 Gemini 4（Antigravity `agy`）及 DeepSeek 系列（`deepseek-flash` / `deepseek-v4-pro` / `deepseek-chat` / `deepseek-reasoner`），自动复制附件进独立沙箱并支持中断回收、单条删除；主对话 `todo_` 会话交付完成后自动将对应待办标为已完成
+- [x] **DeepSeek Flash 语义图谱抽取与 Markdown 美化预览**：在 [`dream_pipeline.py`](../../agent/memory/dream_pipeline.py) 接入 `deepseek-flash` 语义抽取（识别 `promised` / `blocked_by` / `owns` 关系，离线自动降级规则）；在 [`files.py`](../../channel/web/api/files.py) 为 `.md` / `.csv` / `.txt` 补齐 UTF-8 字符集并为浏览器直开 `.md` 产物提供美观的 HTML 排版预览视图；全量回归 `24/24` Python 单测 + `86/86` 前端测试全部通过
 
 ---
 
-## 九、推荐的下一步行动
+## 九、下一阶段演进原则：分级自动化与系统调度收拢
 
-1. 先对齐 **Phase 1 的数据模型范围**（`todos` 与 `reviews` 是否直接合入现有 `agent/memory/storage.py` SQLite 库，还是独立建 `personal_assistant.db` 以便解耦迁移）；
-2. 明确你日常最依赖的 **首批 2~3 个数据源**（如飞书 / Gmail / GitHub / 本地笔记目录），以及是否优先需要 **macOS 桌面端支持**；
-3. 确认是否先把 **Phase 1（「待办视图 + 自动提取 DDL + 系统通知 + 自动复盘 + 一键派发内部 Agent」）** 拆成具体的模块设计与任务清单并启动开发。
+针对“后台流程是否应全自动运转”以及“自动化任务应归属哪个功能模块”，确定以下架构与产品原则：
+
+### 9.1 三层分级自动化模型（不做“一刀切全自动”）
+
+| 层级 | 覆盖流程 | 自动化策略 | 设计依据 |
+| :--- | :--- | :--- | :--- |
+| **L1：只读感知与沉淀** | 多源被动采集 → 全源 Dreaming 整理图谱 → 隐含待办/DDL 提取 → 每晚日报 / 周日周报 | **100% 全自动（开机/启动即运转）** | 纯本地、只读、可逆、无外部副作用；若需手动点按钮，用户难以长期坚持 |
+| **L2：触达与低风险预备** | 高确定性 DDL 弹窗提醒、低确定性待办静默进「待确认」、只读调研类待办预生成初稿（可选） | **条件触发自动（防打扰）** | 兼顾“未开口已着手”与防提醒疲劳，避免误报骚扰与无效 Token 消耗 |
+| **L3：复杂执行与外部写操作** | 「执行（Work）」双路模型交付、修改本地业务代码/文档、对外发消息或邮件 | **默认人机确认（一键派发）** | 控制 Antigravity / DeepSeek 额度消耗，守住不可逆写操作的安全边界；后续可按单条规则显式授权自动执行 |
+
+### 9.2 功能归口：收拢至「定时（`/scheduler`）→ 系统自动化」
+
+当前数据源同步、Dreaming、自动复盘的后台循环已存在，但属于“前端首次访问页面才启动的隐身守护线程”。下一步演进任务明确归入左侧既有 **「定时（`/scheduler`）」** 视图：
+
+1. **应用启动即自启（消除懒启动）**：在后端初始化阶段直接拉起上述 L1 后台任务，无需用户先点开「待办」或「记忆」页面；
+2. **「定时 → 系统自动化」可视化面板**：在 `/scheduler` 顶部独立分组展示 4 个内置系统自动化任务（多源同步 / 全源 Dreaming / 自动复盘 / DDL 提醒巡检），支持查看运行状态、上次/下次执行时间、一键启停、自定义频率与触发时间（如调整日报时间与 Dreaming 周期）；
+3. **静默结果汇入「收件箱」**：自动运行产生的新增高优待办、本轮 Dreaming 关键变化与每日复盘摘要自动投递到 `/inbox` 并按需触发桌面通知。
