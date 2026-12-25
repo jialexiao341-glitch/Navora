@@ -58,6 +58,184 @@ def _guess_content_type(file_path: str) -> str:
     return content_type
 
 
+def _render_markdown_inline(text: str) -> str:
+    """Render inline Markdown (code, bold, italic, links) safely with HTML escaping."""
+    import html as _html
+    escaped = _html.escape(text)
+    escaped = re.sub(r"`([^`]+)`", r"<code>\1</code>", escaped)
+    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)
+    escaped = re.sub(r"\*([^*]+)\*", r"<em>\1</em>", escaped)
+    escaped = re.sub(
+        r"\[([^\]]+)\]\(([^)]+)\)",
+        lambda m: f'<a href="{m.group(2)}" target="_blank" rel="noopener">{m.group(1)}</a>',
+        escaped,
+    )
+    return escaped
+
+
+def _render_markdown_document(md_text: str, title: str, raw_url: str) -> bytes:
+    """Render a UTF-8 Markdown file into a clean standalone HTML reading view."""
+    import html as _html
+
+    lines = md_text.replace("\r\n", "\n").split("\n")
+    out: list[str] = []
+    in_code = False
+    code_buf: list[str] = []
+    in_ul = False
+    in_ol = False
+    i = 0
+
+    def _close_lists() -> None:
+        nonlocal in_ul, in_ol
+        if in_ul:
+            out.append("</ul>")
+            in_ul = False
+        if in_ol:
+            out.append("</ol>")
+            in_ol = False
+
+    while i < len(lines):
+        line = lines[i]
+        if line.strip().startswith("```"):
+            _close_lists()
+            if in_code:
+                out.append(f"<pre><code>{_html.escape(chr(10).join(code_buf))}</code></pre>")
+                code_buf = []
+                in_code = False
+            else:
+                in_code = True
+            i += 1
+            continue
+        if in_code:
+            code_buf.append(line)
+            i += 1
+            continue
+
+        stripped = line.strip()
+        if not stripped:
+            _close_lists()
+            i += 1
+            continue
+
+        # GFM table detection
+        if "|" in stripped and i + 1 < len(lines) and re.match(r"^\s*\|?[\s:\-|]+\|[\s:\-|]*$", lines[i + 1]):
+            _close_lists()
+            headers = [c.strip() for c in stripped.strip("|").split("|")]
+            out.append("<div class='table-wrap'><table><thead><tr>" + "".join(
+                f"<th>{_render_markdown_inline(h)}</th>" for h in headers
+            ) + "</tr></thead><tbody>")
+            i += 2
+            while i < len(lines) and "|" in lines[i] and lines[i].strip():
+                cells = [c.strip() for c in lines[i].strip().strip("|").split("|")]
+                out.append("<tr>" + "".join(f"<td>{_render_markdown_inline(c)}</td>" for c in cells) + "</tr>")
+                i += 1
+            out.append("</tbody></table></div>")
+            continue
+
+        hm = re.match(r"^(#{1,4})\s+(.+)$", stripped)
+        if hm:
+            _close_lists()
+            lvl = len(hm.group(1))
+            out.append(f"<h{lvl}>{_render_markdown_inline(hm.group(2))}</h{lvl}>")
+            i += 1
+            continue
+
+        if re.match(r"^[-*_]{3,}$", stripped):
+            _close_lists()
+            out.append("<hr />")
+            i += 1
+            continue
+
+        if stripped.startswith("> "):
+            _close_lists()
+            out.append(f"<blockquote>{_render_markdown_inline(stripped[2:])}</blockquote>")
+            i += 1
+            continue
+
+        um = re.match(r"^[-*+]\s+(.+)$", stripped)
+        if um:
+            if in_ol:
+                out.append("</ol>")
+                in_ol = False
+            if not in_ul:
+                out.append("<ul>")
+                in_ul = True
+            out.append(f"<li>{_render_markdown_inline(um.group(1))}</li>")
+            i += 1
+            continue
+
+        om = re.match(r"^\d+\.\s+(.+)$", stripped)
+        if om:
+            if in_ul:
+                out.append("</ul>")
+                in_ul = False
+            if not in_ol:
+                out.append("<ol>")
+                in_ol = True
+            out.append(f"<li>{_render_markdown_inline(om.group(1))}</li>")
+            i += 1
+            continue
+
+        _close_lists()
+        out.append(f"<p>{_render_markdown_inline(stripped)}</p>")
+        i += 1
+
+    if in_code and code_buf:
+        out.append(f"<pre><code>{_html.escape(chr(10).join(code_buf))}</code></pre>")
+    _close_lists()
+
+    body_html = "\n".join(out)
+    safe_title = _html.escape(title)
+    safe_raw = _html.escape(raw_url)
+    doc = f"""<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>{safe_title}</title>
+<style>
+  :root {{ --bg: #f6f8fb; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #e2e8f0; --accent: #4f46e5; --code-bg: #f1f5f9; }}
+  @media (prefers-color-scheme: dark) {{
+    :root {{ --bg: #0f172a; --card: #1e293b; --text: #e2e8f0; --muted: #94a3b8; --border: #334155; --accent: #818cf8; --code-bg: #0b1220; }}
+  }}
+  * {{ box-sizing: border-box; }}
+  body {{ margin: 0; padding: 24px 16px 48px; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.72; }}
+  .wrap {{ max-width: 880px; margin: 0 auto; background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 28px 34px; box-shadow: 0 4px 20px rgba(15,23,42,.05); }}
+  .topbar {{ display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 14px; margin-bottom: 20px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }}
+  .topbar a {{ color: var(--accent); text-decoration: none; font-weight: 500; }}
+  .topbar a:hover {{ text-decoration: underline; }}
+  h1 {{ font-size: 1.65rem; margin: 0.4em 0 0.6em; }}
+  h2 {{ font-size: 1.28rem; margin: 1.5em 0 0.55em; padding-bottom: 6px; border-bottom: 1px solid var(--border); }}
+  h3 {{ font-size: 1.06rem; margin: 1.2em 0 0.4em; }}
+  h4 {{ font-size: 0.96rem; margin: 1em 0 0.3em; }}
+  p {{ margin: 0.55em 0; }}
+  ul, ol {{ padding-left: 1.4em; margin: 0.5em 0 0.9em; }}
+  li {{ margin: 0.28em 0; }}
+  code {{ font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 0.88em; background: var(--code-bg); padding: 2px 6px; border-radius: 5px; }}
+  pre {{ background: var(--code-bg); padding: 14px 16px; border-radius: 10px; overflow-x: auto; border: 1px solid var(--border); }}
+  pre code {{ background: none; padding: 0; }}
+  blockquote {{ margin: 0.8em 0; padding: 8px 14px; border-left: 3px solid var(--accent); background: var(--code-bg); border-radius: 0 8px 8px 0; color: var(--muted); }}
+  .table-wrap {{ overflow-x: auto; margin: 1em 0; }}
+  table {{ width: 100%; border-collapse: collapse; font-size: 0.9rem; }}
+  th, td {{ border: 1px solid var(--border); padding: 8px 12px; text-align: left; }}
+  th {{ background: var(--code-bg); font-weight: 600; }}
+  a {{ color: var(--accent); }}
+  hr {{ border: none; border-top: 1px solid var(--border); margin: 1.5em 0; }}
+</style>
+</head>
+<body>
+  <main class="wrap">
+    <div class="topbar">
+      <span>Markdown 预览 · {safe_title}</span>
+      <a href="{safe_raw}">查看原始 Markdown</a>
+    </div>
+    {body_html}
+  </main>
+</body>
+</html>"""
+    return doc.encode("utf-8")
+
+
 def _decode_dir_token(token: str) -> str:
     """Verify and decode a /preview directory token. Raises ValueError if invalid."""
     body, _, sig = (token or "").partition(".")
@@ -241,12 +419,19 @@ class FileServeHandler:
             content_type = _guess_content_type(file_path)
             file_name = os.path.basename(file_path)
             from urllib.parse import quote
+            params_raw = web.input(raw="", download="")
+            accept_hdr = str(web.ctx.env.get("HTTP_ACCEPT") or "")
+            is_md = os.path.splitext(file_path)[1].lower() in (".md", ".markdown")
+            wants_html = "text/html" in accept_hdr and not params_raw.raw and not params_raw.download
+            web.header('Cache-Control', 'no-cache')
+            if is_md and wants_html:
+                with open(file_path, 'rb') as f:
+                    md_text = f.read().decode("utf-8", errors="replace")
+                raw_url = f"/api/file?path={quote(file_path, safe='')}&raw=1"
+                web.header('Content-Type', 'text/html; charset=utf-8')
+                return _render_markdown_document(md_text, file_name, raw_url)
             web.header('Content-Type', content_type)
             web.header('Content-Disposition', f"inline; filename*=UTF-8''{quote(file_name)}")
-            # Workspace outputs can be regenerated at the same path, including
-            # twice within an artifact URL's timestamp second. Revalidate the
-            # current bytes instead of hiding an update behind an hour of cache.
-            web.header('Cache-Control', 'no-cache')
             with open(file_path, 'rb') as f:
                 return f.read()
         except web.HTTPError:
