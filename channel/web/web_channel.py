@@ -17,6 +17,9 @@ from channel.web.api.artifacts import (  # noqa: F401
     ArtifactAddHandler, ArtifactDeleteHandler, ArtifactPinHandler,
     ArtifactRenameHandler, ArtifactsHandler,
 )
+from channel.web.api.audio_ideas import (  # noqa: F401
+    AudioAnalyzeHandler, AudioIdeasHandler,
+)
 from channel.web.api.auth import (  # noqa: F401
     AuthCheckHandler, AuthLoginHandler, AuthLogoutHandler,
     McpOAuthCallbackHandler,
@@ -225,6 +228,8 @@ URLS = (
     '/api/work/quota', 'WorkQuotaHandler',
     '/api/work/runs', 'WorkRunsHandler',
     '/api/work/start', 'WorkStartHandler',
+    '/api/audio/ideas', 'AudioIdeasHandler',
+    '/api/audio/analyze', 'AudioAnalyzeHandler',
     '/api/agents', 'AgentsHandler',
     '/api/agents/([^/]+)/avatar', 'AgentAvatarHandler',
     '/api/agents/([^/]+)/files/([^/]+)', 'AgentCoreFileHandler',

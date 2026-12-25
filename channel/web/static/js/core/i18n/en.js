@@ -1055,4 +1055,7 @@ window.__I18N_LOCALES__.en = {
     work_usage_out: 'Out',
     work_usage_cache_hit: 'Cache hit',
     work_usage_total: 'Total tokens',
+    sources_type_audio: 'Local Audio Folder',
+    audio_ideas_title: 'Voice Ideas Archive',
+    audio_ideas_empty: 'No voice ideas yet — add a Local Audio Folder in Todos → Sources',
 };

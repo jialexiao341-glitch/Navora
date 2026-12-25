@@ -1055,4 +1055,7 @@ window.__I18N_LOCALES__.zh = {
     work_usage_out: '输出',
     work_usage_cache_hit: '缓存命中率',
     work_usage_total: '累计 Token',
+    sources_type_audio: '本地录音目录',
+    audio_ideas_title: '语音灵感归档',
+    audio_ideas_empty: '暂无语音灵感，可在「待办 → 数据源」添加本地录音目录自动捕捉',
 };

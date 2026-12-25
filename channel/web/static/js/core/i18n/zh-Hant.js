@@ -1052,4 +1052,7 @@ window.__I18N_LOCALES__['zh-Hant'] = {
     work_usage_out: '輸出',
     work_usage_cache_hit: '快取命中率',
     work_usage_total: '累計 Token',
+    sources_type_audio: '本機錄音目錄',
+    audio_ideas_title: '語音靈感歸檔',
+    audio_ideas_empty: '暫無語音靈感，可在「待辦 → 資料來源」新增本機錄音目錄自動捕捉',
 };

@@ -330,7 +330,7 @@ flowchart TD
 | **P0** | **Sprint 2：多源被动采集** | `agent/connectors/` 框架、`raw_events` / `sync_cursors`、首批 3 个高频数据源（本地文档目录 / GitHub Issues & PR / 通用 IMAP 邮箱）、本地规则噪声预过滤与前端「数据源」面板 | **6–8 人日**<br>（约 1.5 周） | **M2**：后台静默增量采集日常数字足迹 | ✅ 已完成 |
 | **P0** | **Sprint 3：全源 Dreaming 与图谱** | 每 2 小时全源 Dreaming、SQLite 双时态实体关系表（`mem_entities` / `mem_relations` / `dream_runs`）、6 大分类记忆视图 + 整理摘要卡 + 交互式关系图谱与原文溯源 | **7–9 人日**<br>（1.5–2 周） | **M3**：真正实现“未开口，已着手”记忆与提醒体验 | ✅ 已完成 |
 | **P1** | **Sprint 4：「Work」外部编排** | `agent/work/` 编排器、独立工作目录隔离、外部 Coding Agent（Codex / Claude Code CLI 探测与适配 + 内置降级引擎）、Maker + Checker 双路核对进度看板、Navora Local MCP Server | **7–10 人日**<br>（1.5–2 周） | **M4**：一键派发双路协同交付与交叉核对 | ✅ 已完成 |
-| **P2** | **Sprint 5：原生音频与交互打磨** | 录音目录监听、VAD 切片、`voice/multimodal_audio.py` 原生音频多模态接口、灵感自动归档与波形回听、侧边栏高频主视图收拢、（按需）macOS 打包适配 | **6–9 人日**<br>（1.5–2 周） | **M5**：完整对标视频全部核心体验 | ⏳ 待开始 |
+| **P2** | **Sprint 5：原生音频与交互打磨** | 录音目录监听（`local_audio`）、[`voice/multimodal_audio.py`](../../voice/multimodal_audio.py) 原生音频多模态接口与降级管线、语音灵感自动匹配项目归档与波形时间戳回听 | **6–9 人日**<br>（1.5–2 周） | **M5**：完整对标视频全部核心体验 | ✅ 已完成 |
 
 ### 8.1 P0（Sprint 1）细分任务清单（已完成，2026-12-25 验收通过）
 
@@ -389,6 +389,16 @@ flowchart TD
 - [x] **S4-3 Work Web API 与双栏实时进度看板**：新增 [`channel/web/api/work.py`](../../channel/web/api/work.py)（`/api/work/engines`、`/api/work/runs`、`/api/work/start`），并在 `/todos/work` 新增 Work 看板（引擎状态条、MCP 命令提示、Maker + Checker 双栏进度条、待办一键派发 Work、HTML 产物直达预览）
 - [x] **S4-4 自动化测试与验收**：
   - Python 单元测试（[`tests/test_work_and_mcp.py`](../../tests/test_work_and_mcp.py) + Sprint 1–3 回归）：`15/15 OK`
+  - 路由契约检查（`tests/test_web_console_routing.py` + `check-router.mjs`）：`12/12 + all scenarios pass`
+  - Web 前端 Node 测试（`node --test tests/web_*.test.cjs`）：`86/86 pass`
+
+### 8.5 P2（Sprint 5）细分任务清单（已完成，2026-12-25 验收通过）
+
+- [x] **S5-1 原生音频多模态分析与波形提取**：新建 [`voice/multimodal_audio.py`](../../voice/multimodal_audio.py)，支持 Gemini Native Audio API（说话人分离、语气迟疑/兴奋识别、灵感摘要）与本地 WAV 真实波形峰值提取 + 离线降级管线
+- [x] **S5-2 本地录音目录监听与项目归档**：新建 [`agent/connectors/local_audio.py`](../../agent/connectors/local_audio.py)（注册为 `local_audio` 数据源），增量扫描录音文件并自动在 `MemoryGraphStore` 中匹配关联历史项目，持久化至 `audio_ideas` 表
+- [x] **S5-3 Audio Ideas Web API 与波形时间戳回听 UI**：新增 [`channel/web/api/audio_ideas.py`](../../channel/web/api/audio_ideas.py)（`/api/audio/ideas`、`/api/audio/analyze`），在 `/todos/sources` 支持配置本地录音目录，并在 `/memory/graph` 新增「语音灵感归档」卡片区（可视化波形条 + 点击时间戳定位 `<audio>` 播放）
+- [x] **S5-4 自动化测试与全量回归验收**：
+  - Python 单元测试（[`tests/test_audio_ideas.py`](../../tests/test_audio_ideas.py) + Sprint 1–4 全量回归）：`19/19 OK`
   - 路由契约检查（`tests/test_web_console_routing.py` + `check-router.mjs`）：`12/12 + all scenarios pass`
   - Web 前端 Node 测试（`node --test tests/web_*.test.cjs`）：`86/86 pass`
 

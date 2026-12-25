@@ -834,7 +834,8 @@ function onConnectorTypeChange() {
     const localEl = document.getElementById('conn-fields-local');
     const ghEl = document.getElementById('conn-fields-github');
     const imapEl = document.getElementById('conn-fields-imap');
-    if (localEl) localEl.classList.toggle('hidden', kind !== 'local_folder');
+    const isLocalPath = kind === 'local_folder' || kind === 'local_audio';
+    if (localEl) localEl.classList.toggle('hidden', !isLocalPath);
     if (ghEl) ghEl.classList.toggle('hidden', kind !== 'github');
     if (imapEl) imapEl.classList.toggle('hidden', kind !== 'imap_email');
 }
@@ -850,7 +851,7 @@ function submitNewConnector(event) {
     if (!name) return;
 
     const config = {};
-    if (kind === 'local_folder') {
+    if (kind === 'local_folder' || kind === 'local_audio') {
         config.path = (document.getElementById('conn-local-path')?.value || '').trim();
     } else if (kind === 'github') {
         config.repos = (document.getElementById('conn-gh-repos')?.value || '').trim();
@@ -889,13 +890,15 @@ function _renderConnectorCard(c) {
         ? 'fa-code-branch'
         : c.connector_type === 'imap_email'
             ? 'fa-envelope'
-            : 'fa-folder-open';
+            : c.connector_type === 'local_audio'
+                ? 'fa-microphone-lines'
+                : 'fa-folder-open';
     const statusCls = c.last_status === 'error'
         ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
         : c.last_status === 'ok'
             ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
             : 'bg-slate-500/15 text-slate-500';
-    const summary = c.connector_type === 'local_folder'
+    const summary = (c.connector_type === 'local_folder' || c.connector_type === 'local_audio')
         ? (c.config?.path || '')
         : c.connector_type === 'github'
             ? (c.config?.repos || '')

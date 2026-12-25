@@ -14,7 +14,7 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple
 from agent.connectors.base import RawEventDraft
 from agent.connectors.noise_filter import evaluate_noise
 
-VALID_CONNECTOR_TYPES = ("local_folder", "github", "imap_email")
+VALID_CONNECTOR_TYPES = ("local_folder", "local_audio", "github", "imap_email")
 
 
 class ConnectorStore:

@@ -12,12 +12,14 @@ from common.log import logger
 from agent.connectors.base import BaseConnector
 from agent.connectors.github_connector import GitHubConnector
 from agent.connectors.imap_connector import ImapEmailConnector
+from agent.connectors.local_audio import LocalAudioConnector
 from agent.connectors.local_folder import LocalFolderConnector
 from agent.connectors.store import ConnectorStore
 from agent.todo.service import ingest_todos_from_summary, resolve_assistant_db_path
 
 CONNECTOR_CLASSES: Dict[str, Type[BaseConnector]] = {
     LocalFolderConnector.connector_type: LocalFolderConnector,
+    LocalAudioConnector.connector_type: LocalAudioConnector,
     GitHubConnector.connector_type: GitHubConnector,
     ImapEmailConnector.connector_type: ImapEmailConnector,
 }
@@ -43,7 +45,9 @@ class ConnectorRunner:
         cls = CONNECTOR_CLASSES.get(ctype)
         if cls is None:
             raise ValueError(f"unsupported connector_type: {ctype}")
-        return cls(record.get("config") or {})
+        cfg = dict(record.get("config") or {})
+        cfg["_workspace_dir"] = str(self.workspace_dir)
+        return cls(cfg)
 
     def sync_connector(self, connector_id: str) -> Dict[str, Any]:
         record = self.store.get_connector(connector_id, mask_secrets=False)

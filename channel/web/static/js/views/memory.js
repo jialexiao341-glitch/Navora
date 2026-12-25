@@ -701,6 +701,68 @@ function loadMemoryGraphView() {
             }
         })
         .catch(() => {});
+    loadMemoryAudioIdeas();
+}
+
+function _fmtMsTime(ms) {
+    const sec = Math.max(0, Math.floor(Number(ms || 0) / 1000));
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function seekAudioIdea(ideaId, startMs) {
+    const audio = document.getElementById('audio-player-' + ideaId);
+    if (!audio) return;
+    try {
+        audio.currentTime = Math.max(0, Number(startMs || 0) / 1000);
+        audio.play().catch(() => {});
+    } catch (_) {}
+}
+
+function loadMemoryAudioIdeas() {
+    const box = document.getElementById('memory-audio-ideas');
+    if (!box) return;
+    fetch('/api/audio/ideas?limit=8')
+        .then(r => r.json())
+        .then(data => {
+            const ideas = (data && data.status === 'success' && Array.isArray(data.ideas)) ? data.ideas : [];
+            if (!ideas.length) {
+                box.innerHTML = `<p class="text-xs text-slate-400 md:col-span-2">${escapeHtml(t('audio_ideas_empty'))}</p>`;
+                return;
+            }
+            box.innerHTML = ideas.map(item => {
+                const peaks = Array.isArray(item.waveform) ? item.waveform.slice(0, 28) : [];
+                const toneMap = { excited: '兴奋', hesitant: '迟疑', urgent: '紧急', neutral: '平和' };
+                const toneLabel = toneMap[item.tone_tag] || item.tone_tag || '平和';
+                const barsHtml = peaks.map((p, idx) => {
+                    const h = Math.max(16, Math.min(100, Number(p || 20)));
+                    const seekMs = item.duration_ms ? Math.floor((idx / Math.max(1, peaks.length)) * item.duration_ms) : 0;
+                    return `<span onclick="seekAudioIdea('${escapeHtml(item.id)}', ${seekMs})" class="w-1 rounded-full bg-primary-500/70 hover:bg-primary-500 cursor-pointer transition-all" style="height:${h}%"></span>`;
+                }).join('');
+                return `
+                    <div class="p-3 rounded-lg border border-slate-200 dark:border-white/10 bg-canvas/60 space-y-2">
+                        <div class="flex items-center justify-between gap-2 text-xs">
+                            <span class="font-semibold text-slate-800 dark:text-slate-100 truncate">${escapeHtml(item.title)}</span>
+                            <div class="flex items-center gap-1.5 shrink-0">
+                                ${item.matched_project_name ? `<span class="px-1.5 py-0.5 rounded text-[10px] bg-primary-500/15 text-primary-600 dark:text-primary-300">${escapeHtml(item.matched_project_name)}</span>` : ''}
+                                <span class="px-1.5 py-0.5 rounded text-[10px] bg-amber-500/15 text-amber-600 dark:text-amber-300">${escapeHtml(toneLabel)}</span>
+                            </div>
+                        </div>
+                        <p class="text-xs text-slate-600 dark:text-slate-300">${escapeHtml(item.idea_summary)}</p>
+                        <div class="h-8 flex items-center gap-1 px-1" title="点击波形跳转回听">${barsHtml}</div>
+                        <div class="flex items-center justify-between gap-2">
+                            <button type="button" onclick="seekAudioIdea('${escapeHtml(item.id)}', ${Number(item.highlight_ms || 0)})"
+                                    class="text-[11px] text-primary-500 hover:underline cursor-pointer inline-flex items-center gap-1">
+                                <i class="fas fa-play text-[9px]"></i>${_fmtMsTime(item.highlight_ms)}
+                            </button>
+                            ${item.audio_url ? `<audio id="audio-player-${escapeHtml(item.id)}" src="${escapeHtml(item.audio_url)}" controls preload="none" class="h-7 max-w-[200px]"></audio>` : ''}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        })
+        .catch(() => {});
 }
 
 function triggerFullSourceDream() {
