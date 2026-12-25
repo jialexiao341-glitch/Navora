@@ -193,6 +193,90 @@ def detect_available_engines() -> List[Dict[str, Any]]:
     return engines
 
 
+WORK_ANTIGRAVITY_MODELS: List[Tuple[str, str]] = [
+    ("gemini-4-neon-medium", "Gemini 4 Neon (Medium)"),
+    ("gemini-4-neon-high", "Gemini 4 Neon (High)"),
+    ("gemini-4-carbon-medium", "Gemini 4 Carbon (Medium)"),
+    ("gemini-4-carbon-high", "Gemini 4 Carbon (High)"),
+    ("gemini-4-hydrogen-medium", "Gemini 4 Hydrogen (Medium)"),
+    ("gemini-4-hydrogen-high", "Gemini 4 Hydrogen (High)"),
+]
+
+WORK_DEEPSEEK_MODELS: List[Tuple[str, str]] = [
+    ("deepseek-chat", "DeepSeek Chat"),
+    ("deepseek-reasoner", "DeepSeek Reasoner"),
+]
+
+
+def list_work_model_options() -> List[Dict[str, Any]]:
+    """Return selectable Maker/Checker model options (Gemini 4 via agy + DeepSeek + builtin)."""
+    from agent.work.quota import _resolve_deepseek_credentials
+
+    options: List[Dict[str, Any]] = []
+    has_agy = bool(_find_agy_cli())
+    ds_key, _, _ = _resolve_deepseek_credentials()
+    has_ds = bool(ds_key)
+
+    for mid, label in WORK_ANTIGRAVITY_MODELS:
+        options.append(
+            {
+                "value": f"antigravity_cli:{mid}",
+                "engine": "antigravity_cli",
+                "model": mid,
+                "group": "Gemini 4 (Antigravity)",
+                "label": label,
+                "available": has_agy,
+            }
+        )
+    for mid, label in WORK_DEEPSEEK_MODELS:
+        options.append(
+            {
+                "value": f"deepseek:{mid}",
+                "engine": "deepseek",
+                "model": mid,
+                "group": "DeepSeek",
+                "label": label,
+                "available": has_ds,
+            }
+        )
+    options.append(
+        {
+            "value": "internal:builtin",
+            "engine": "internal",
+            "model": "builtin",
+            "group": "内置引擎",
+            "label": "本地快速核对 / 报告引擎",
+            "available": True,
+        }
+    )
+    return options
+
+
+def parse_model_spec(spec: str, engine_fallback: str, role: str) -> Tuple[str, str]:
+    """Parse 'engine:model' spec or resolve defaults for maker/checker."""
+    raw = (spec or "").strip()
+    if ":" in raw:
+        eng, mod = raw.split(":", 1)
+        eng = eng.strip()
+        mod = mod.strip()
+        if eng == "antigravity_cli" and _find_agy_cli():
+            return "antigravity_cli", mod
+        if eng == "deepseek":
+            from agent.work.quota import _resolve_deepseek_credentials
+            ds_key, _, _ = _resolve_deepseek_credentials()
+            if ds_key:
+                return "deepseek", mod or "deepseek-chat"
+            return "internal", "builtin"
+        if eng == "gemini_cli" and shutil.which("gemini") and _is_gemini_cli_authenticated():
+            return "gemini_cli", mod
+        return "internal", "builtin"
+
+    eng = resolve_engine(engine_fallback, role)
+    if eng == "antigravity_cli":
+        return "antigravity_cli", "gemini-4-neon-medium"
+    return eng, ""
+
+
 def resolve_engine(preferred: str, role: str) -> str:
     """Resolve 'auto' to an available local CLI or built-in worker (never picks Gemini by default)."""
     if preferred and preferred != "auto":
@@ -218,6 +302,7 @@ def run_external_cli(
     workdir: Path,
     on_progress: ProgressCallback,
     timeout_seconds: int = 300,
+    model: str = "",
 ) -> Tuple[bool, str, str, Dict[str, int]]:
     """Run Antigravity (agy) or Gemini CLI non-interactively with JSON token stats."""
     empty_usage = {
@@ -234,15 +319,18 @@ def run_external_cli(
             prompt,
             "--output-format",
             "json",
-            "--mode",
-            "accept-edits",
+            "--dangerously-skip-permissions",
         ]
+        if model:
+            cmd.extend(["--model", model])
     elif engine == "gemini_cli":
         cmd = [shutil.which("gemini") or "gemini", "-p", prompt, "--output-format", "json"]
+        if model:
+            cmd.extend(["-m", model])
     else:
         return False, "Unsupported external engine", "", empty_usage
 
-    engine_label = "Antigravity" if engine == "antigravity_cli" else "Gemini CLI"
+    engine_label = f"Antigravity ({model})" if (engine == "antigravity_cli" and model) else ("Antigravity" if engine == "antigravity_cli" else "Gemini CLI")
     on_progress(15, f"启动 {engine_label}…")
     try:
         import threading
@@ -305,10 +393,173 @@ def _inspect_csv_files(attachments: List[str]) -> Optional[Dict[str, Any]]:
                     reader = csv.reader(f)
                     header = next(reader, [])
                     rows = list(reader)
-                return {"path": str(p), "name": p.name, "columns": header, "row_count": len(rows)}
+                return {
+                    "path": str(p),
+                    "name": p.name,
+                    "columns": header,
+                    "row_count": len(rows),
+                    "sample_rows": rows[:40],
+                }
             except Exception:
                 continue
     return None
+
+
+def _call_deepseek_chat(
+    messages: List[Dict[str, str]],
+    model: str = "deepseek-chat",
+    timeout_seconds: int = 120,
+) -> Tuple[str, Dict[str, int]]:
+    """Call DeepSeek OpenAI-compatible chat/completions endpoint and return text + usage."""
+    import urllib.request
+    from agent.work.quota import _resolve_deepseek_credentials
+
+    api_key, api_base, _ = _resolve_deepseek_credentials()
+    if not api_key:
+        raise RuntimeError("未配置 deepseek_api_key")
+    url = f"{api_base}/chat/completions"
+    payload = {
+        "model": model or "deepseek-chat",
+        "messages": messages,
+        "temperature": 0.3,
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+            "User-Agent": "Navora-Work/1.0",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:
+        data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+    choices = data.get("choices") or []
+    content = ""
+    if choices and isinstance(choices[0], dict):
+        content = str(((choices[0].get("message") or {}).get("content")) or "").strip()
+    u = data.get("usage") or {}
+    in_t = int(u.get("prompt_tokens") or 0)
+    out_t = int(u.get("completion_tokens") or 0)
+    cache_t = int(u.get("prompt_cache_hit_tokens") or 0)
+    tot_t = int(u.get("total_tokens") or (in_t + out_t))
+    usage = {
+        "input_tokens": in_t,
+        "output_tokens": out_t,
+        "thinking_tokens": 0,
+        "cache_read_tokens": cache_t,
+        "total_tokens": tot_t,
+    }
+    return content, usage
+
+
+def _extract_html_from_llm(text: str) -> str:
+    raw = (text or "").strip()
+    import re
+    m = re.search(r"```html\s*(.*?)```", raw, re.DOTALL | re.IGNORECASE)
+    if m:
+        return m.group(1).strip()
+    if "<html" in raw.lower() or "<!doctype html" in raw.lower():
+        idx = raw.lower().find("<!doctype html")
+        if idx == -1:
+            idx = raw.lower().find("<html")
+        return raw[idx:].strip()
+    return ""
+
+
+def run_deepseek_maker(
+    title: str,
+    prompt: str,
+    workdir: Path,
+    attachments: List[str],
+    model: str,
+    on_progress: Optional[ProgressCallback],
+) -> Tuple[bool, str, str, List[str], Dict[str, int]]:
+    """Use DeepSeek API directly to generate an interactive single-file HTML dashboard."""
+    if on_progress:
+        on_progress(20, f"调用 {model} 分析任务与数据…")
+    csv_info = _inspect_csv_files(attachments)
+    csv_context = ""
+    if csv_info:
+        lines = [",".join(csv_info["columns"])]
+        for row in csv_info.get("sample_rows") or []:
+            lines.append(",".join(row))
+        csv_context = (
+            f"\n输入数据文件：{csv_info['name']}（总计 {csv_info['row_count']} 条记录）\n"
+            f"数据内容：\n" + "\n".join(lines)
+        )
+    if on_progress:
+        on_progress(45, f"{model} 正在生成交互式 HTML 看板…")
+
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "你是一位资深数据分析师与前端工程师。请直接输出一个完整、美观、单文件、零外部依赖（纯 HTML+CSS+内联 SVG/Canvas JS）的交互式中文 HTML5 报告页面。"
+                "如果提供了 CSV 数据，必须准确计算汇总 KPI 卡片、分布条形图/饼图、可搜索筛选的数据明细表。只输出完整 HTML 代码，不要多余解释。"
+            ),
+        },
+        {
+            "role": "user",
+            "content": f"任务标题：{title}\n补充要求：{prompt or title}{csv_context}",
+        },
+    ]
+    text, usage = _call_deepseek_chat(messages, model=model or "deepseek-chat")
+    html_doc = _extract_html_from_llm(text)
+    if not html_doc:
+        ok, summary, log, arts = run_builtin_maker(title, prompt, workdir, attachments, on_progress)
+        return ok, f"{model} 未返回 HTML，已降级生成基础报告", log, arts, usage
+
+    out_path = workdir / "index.html"
+    out_path.write_text(html_doc, encoding="utf-8")
+    if on_progress:
+        on_progress(100, f"{model} 已生成 {out_path.name}")
+    summary = (
+        f"{model} 已基于 {csv_info['name']}（{csv_info['row_count']} 条）生成交互式 HTML 看板"
+        if csv_info
+        else f"{model} 已生成交互式 HTML 报告：{out_path.name}"
+    )
+    return True, summary, f"Generated {out_path} via {model}", [str(out_path)], usage
+
+
+def run_deepseek_checker(
+    title: str,
+    workdir: Path,
+    attachments: List[str],
+    artifact_paths: List[str],
+    model: str,
+    on_progress: Optional[ProgressCallback],
+) -> Tuple[bool, str, str, Dict[str, int]]:
+    """Run deterministic checks plus DeepSeek semantic verification on generated artifacts."""
+    b_ok, b_summary, b_log = run_builtin_checker(title, workdir, attachments, artifact_paths, None)
+    if on_progress:
+        on_progress(55, f"{model} 正在独立复核产物与数据一致性…")
+    csv_info = _inspect_csv_files(attachments)
+    html_excerpt = ""
+    for ap in artifact_paths:
+        p = Path(ap)
+        if p.is_file() and p.suffix.lower() in (".html", ".md"):
+            html_excerpt = p.read_text(encoding="utf-8", errors="ignore")[:3500]
+            break
+    messages = [
+        {
+            "role": "system",
+            "content": "你是独立的质量核对员（Checker）。请用 1-2 句简洁中文给出核对结论，重点核查数据条数、关键指标与页面结构是否完整。",
+        },
+        {
+            "role": "user",
+            "content": (
+                f"任务：{title}\n本地校验结果：{b_summary}\n"
+                f"CSV 数据概览：{csv_info['name']} 共 {csv_info['row_count']} 条\n" if csv_info else f"任务：{title}\n本地校验结果：{b_summary}\n"
+            ) + f"产物片段：\n{html_excerpt}",
+        },
+    ]
+    text, usage = _call_deepseek_chat(messages, model=model or "deepseek-chat", timeout_seconds=60)
+    clean_conclusion = " ".join(text.split())[:220] if text else b_summary
+    if on_progress:
+        on_progress(100, f"{model} 独立核对完成")
+    return b_ok, f"{b_summary}；{model} 复核：{clean_conclusion}", f"{b_log}\n{text}", usage
 
 
 def run_builtin_maker(

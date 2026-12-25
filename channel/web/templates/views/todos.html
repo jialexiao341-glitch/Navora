@@ -241,6 +241,16 @@
                                                        placeholder="关联本地 CSV/文件路径（可选，如 C:\data\orders.csv）"
                                                        class="todos-input text-xs">
                                             </div>
+                                            <div class="grid sm:grid-cols-2 gap-2.5">
+                                                <label class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                                                    <span class="shrink-0 font-medium text-slate-600 dark:text-slate-300">执行模型</span>
+                                                    <select id="work-maker-model" onchange="saveWorkModelSelection()" class="todos-input text-xs flex-1 min-w-0"></select>
+                                                </label>
+                                                <label class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                                                    <span class="shrink-0 font-medium text-slate-600 dark:text-slate-300">核对模型</span>
+                                                    <select id="work-checker-model" onchange="saveWorkModelSelection()" class="todos-input text-xs flex-1 min-w-0"></select>
+                                                </label>
+                                            </div>
                                             <div class="flex justify-end">
                                                 <button id="work-start-btn" type="submit"
                                                         class="todos-btn-anim h-8 px-4 rounded-lg bg-primary-500 hover:bg-primary-600 text-white text-xs font-medium cursor-pointer inline-flex items-center gap-1.5">

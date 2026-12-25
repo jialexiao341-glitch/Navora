@@ -755,6 +755,9 @@ function loadWorkView() {
                 if (mcpHint && data.mcp_command) {
                     mcpHint.textContent = 'MCP: ' + data.mcp_command;
                 }
+                if (Array.isArray(data.model_options)) {
+                    _populateWorkModelSelects(data.model_options);
+                }
             })
             .catch(() => {});
     }
@@ -784,12 +787,63 @@ function loadWorkView() {
         .catch(() => {});
 }
 
+function _populateWorkModelSelects(options) {
+    const makerSel = document.getElementById('work-maker-model');
+    const checkerSel = document.getElementById('work-checker-model');
+    if (!makerSel && !checkerSel) return;
+
+    const groups = [];
+    const byGroup = {};
+    for (const opt of options) {
+        const g = opt.group || '其他';
+        if (!byGroup[g]) {
+            byGroup[g] = [];
+            groups.push(g);
+        }
+        byGroup[g].push(opt);
+    }
+    const htmlStr = groups.map(g => `
+        <optgroup label="${escapeHtml(g)}">
+            ${byGroup[g].map(o => `<option value="${escapeHtml(o.value)}" ${o.available ? '' : 'disabled'}>${escapeHtml(o.label)}${o.available ? '' : ' (未配置)'}</option>`).join('')}
+        </optgroup>
+    `).join('');
+
+    const availVals = options.filter(o => o.available).map(o => o.value);
+    const pickDefault = (saved, preferredList) => {
+        if (saved && availVals.includes(saved)) return saved;
+        for (const p of preferredList) {
+            if (availVals.includes(p)) return p;
+        }
+        return availVals[0] || 'internal:builtin';
+    };
+
+    if (makerSel) {
+        const saved = localStorage.getItem('navora_work_maker_model') || '';
+        makerSel.innerHTML = htmlStr;
+        makerSel.value = pickDefault(saved, ['antigravity_cli:gemini-4-neon-medium', 'deepseek:deepseek-chat', 'internal:builtin']);
+    }
+    if (checkerSel) {
+        const saved = localStorage.getItem('navora_work_checker_model') || '';
+        checkerSel.innerHTML = htmlStr;
+        checkerSel.value = pickDefault(saved, ['deepseek:deepseek-chat', 'internal:builtin', 'antigravity_cli:gemini-4-carbon-medium']);
+    }
+}
+
+function saveWorkModelSelection() {
+    const makerSel = document.getElementById('work-maker-model');
+    const checkerSel = document.getElementById('work-checker-model');
+    if (makerSel && makerSel.value) localStorage.setItem('navora_work_maker_model', makerSel.value);
+    if (checkerSel && checkerSel.value) localStorage.setItem('navora_work_checker_model', checkerSel.value);
+}
+
 function submitWorkRun(event) {
     event.preventDefault();
     const titleEl = document.getElementById('work-title');
     const modeEl = document.getElementById('work-mode');
     const promptEl = document.getElementById('work-prompt');
     const attEl = document.getElementById('work-attachment');
+    const makerSel = document.getElementById('work-maker-model');
+    const checkerSel = document.getElementById('work-checker-model');
     const btn = document.getElementById('work-start-btn');
     const title = titleEl ? titleEl.value.trim() : '';
     if (!title) return;
@@ -803,6 +857,8 @@ function submitWorkRun(event) {
             title: title,
             prompt: promptEl ? promptEl.value.trim() : '',
             mode: modeEl ? modeEl.value : 'maker_checker',
+            maker_model: makerSel ? makerSel.value : '',
+            checker_model: checkerSel ? checkerSel.value : '',
             attachments: attachments,
         }),
     })
@@ -820,10 +876,17 @@ function submitWorkRun(event) {
 }
 
 function launchWorkFromTodo(todoId) {
+    const makerModel = localStorage.getItem('navora_work_maker_model') || '';
+    const checkerModel = localStorage.getItem('navora_work_checker_model') || '';
     fetch('/api/work/start', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ todo_id: todoId, mode: 'maker_checker' }),
+        body: JSON.stringify({
+            todo_id: todoId,
+            mode: 'maker_checker',
+            maker_model: makerModel,
+            checker_model: checkerModel,
+        }),
     })
         .then(r => r.json())
         .then(data => {

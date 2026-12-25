@@ -13,7 +13,7 @@ from agent.work.quota import (
     fetch_deepseek_balance,
     get_gemini_cli_quota_info,
 )
-from agent.work.workers import detect_available_engines
+from agent.work.workers import detect_available_engines, list_work_model_options
 from channel.web.core._common import _require_auth
 from common.log import logger
 
@@ -45,11 +45,13 @@ class WorkEnginesHandler:
         web.header("Content-Type", "application/json; charset=utf-8")
         try:
             engines = detect_available_engines()
+            model_options = list_work_model_options()
             mcp_cmd = f"{sys.executable} -m agent.mcp_server.local_memory_server"
             return json.dumps(
                 {
                     "status": "success",
                     "engines": engines,
+                    "model_options": model_options,
                     "mcp_command": mcp_cmd,
                 },
                 ensure_ascii=False,
@@ -141,6 +143,8 @@ class WorkStartHandler:
                 mode=(body.get("mode") or "maker_checker").strip(),
                 maker_engine=(body.get("maker_engine") or "auto").strip(),
                 checker_engine=(body.get("checker_engine") or "auto").strip(),
+                maker_model=(body.get("maker_model") or "").strip(),
+                checker_model=(body.get("checker_model") or "").strip(),
                 attachments=attachments,
                 background=bool(body.get("background", True)),
             )

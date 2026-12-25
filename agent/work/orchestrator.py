@@ -12,9 +12,12 @@ from common.log import logger
 from agent.todo.service import get_todo_store, resolve_assistant_db_path
 from agent.work.store import WorkStore
 from agent.work.workers import (
+    parse_model_spec,
     resolve_engine,
     run_builtin_checker,
     run_builtin_maker,
+    run_deepseek_checker,
+    run_deepseek_maker,
     run_external_cli,
 )
 
@@ -40,6 +43,8 @@ class WorkOrchestrator:
         mode: str = "maker_checker",
         maker_engine: str = "auto",
         checker_engine: str = "auto",
+        maker_model: str = "",
+        checker_model: str = "",
         attachments: Optional[List[str]] = None,
         background: bool = True,
     ) -> Dict[str, Any]:
@@ -55,12 +60,19 @@ class WorkOrchestrator:
         workdir.mkdir(parents=True, exist_ok=True)
         self.store.update_run(run_id, workspace_dir=str(workdir))
 
-        m_engine = resolve_engine(maker_engine, "maker")
-        maker_w = self.store.add_worker(run_id, "maker", m_engine, "等待执行…")
+        m_engine, m_model = parse_model_spec(maker_model, maker_engine, "maker")
+        m_display = m_model if m_model and m_model != "builtin" else m_engine
+        maker_w = self.store.add_worker(run_id, "maker", m_display, "等待执行…")
+        maker_w["_engine"] = m_engine
+        maker_w["_model"] = m_model
+
         checker_w = None
         if run_mode == "maker_checker":
-            c_engine = resolve_engine(checker_engine, "checker")
-            checker_w = self.store.add_worker(run_id, "checker", c_engine, "等待核对…")
+            c_engine, c_model = parse_model_spec(checker_model, checker_engine, "checker")
+            c_display = c_model if c_model and c_model != "builtin" else c_engine
+            checker_w = self.store.add_worker(run_id, "checker", c_display, "等待核对…")
+            checker_w["_engine"] = c_engine
+            checker_w["_model"] = c_model
 
         if todo_id:
             try:
@@ -119,10 +131,16 @@ class WorkOrchestrator:
 
         artifact_paths: List[str] = []
         m_usage: Dict[str, int] = {}
+        m_eng = maker_w.get("_engine") or maker_w["engine"]
+        m_mod = maker_w.get("_model") or ""
         try:
-            if maker_w["engine"] == "internal":
+            if m_eng == "internal":
                 m_ok, m_summary, m_log, artifact_paths = run_builtin_maker(
                     title, prompt, workdir, staged_attachments, _maker_prog
+                )
+            elif m_eng == "deepseek":
+                m_ok, m_summary, m_log, artifact_paths, m_usage = run_deepseek_maker(
+                    title, prompt, workdir, staged_attachments, m_mod or "deepseek-chat", _maker_prog
                 )
             else:
                 att_note = (
@@ -134,17 +152,17 @@ class WorkOrchestrator:
                     f"任务：{title}\n"
                     f"{('要求：' + prompt) if prompt else ''}"
                     f"{att_note}\n"
-                    f"请在当前工作目录生成完整、可交互的 HTML 报告并保存为 index.html。"
+                    f"请在当前工作目录生成完整、可交互的中文 HTML5 报告并直接保存为 index.html（不要只输出纯文本）。"
                 ).strip()
                 m_ok, m_summary, m_log, m_usage = run_external_cli(
-                    maker_w["engine"], maker_prompt, workdir, _maker_prog
+                    m_eng, maker_prompt, workdir, _maker_prog, model=m_mod
                 )
                 artifact_paths = [
                     str(p) for p in workdir.glob("*.html") if p.is_file()
                 ] + [str(p) for p in workdir.glob("*.md") if p.is_file()]
                 if not any(p.endswith(".html") for p in artifact_paths):
                     _, _, _, fallback_arts = run_builtin_maker(
-                        title, m_summary or prompt, workdir, staged_attachments, None
+                        title, prompt or title, workdir, staged_attachments, _maker_prog
                     )
                     artifact_paths.extend([a for a in fallback_arts if a not in artifact_paths])
             self.store.update_worker(
@@ -178,10 +196,16 @@ class WorkOrchestrator:
                 self.store.update_worker(checker_w["id"], progress_pct=pct, progress_label=label)
 
             c_usage: Dict[str, int] = {}
+            c_eng = checker_w.get("_engine") or checker_w["engine"]
+            c_mod = checker_w.get("_model") or ""
             try:
-                if checker_w["engine"] == "internal":
+                if c_eng == "internal":
                     v_ok, v_summary, v_log = run_builtin_checker(
                         title, workdir, staged_attachments, artifact_paths, _checker_prog
+                    )
+                elif c_eng == "deepseek":
+                    v_ok, v_summary, v_log, c_usage = run_deepseek_checker(
+                        title, workdir, staged_attachments, artifact_paths, c_mod or "deepseek-chat", _checker_prog
                     )
                 else:
                     verify_prompt = (
@@ -190,7 +214,7 @@ class WorkOrchestrator:
                         f"工作目录内原始附件：{', '.join(staged_names) or '无'}"
                     )
                     v_ok, v_summary, v_log, c_usage = run_external_cli(
-                        checker_w["engine"], verify_prompt, workdir, _checker_prog
+                        c_eng, verify_prompt, workdir, _checker_prog, model=c_mod
                     )
                     if not v_ok:
                         fb_ok, fb_summary, fb_log = run_builtin_checker(

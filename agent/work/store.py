@@ -316,23 +316,27 @@ class WorkStore:
             "internal": _empty(),
         }
         for r in rows:
-            eng = str(r["engine"] or "internal")
-            in_t = int(r["input_tokens"] or 0)
-            out_t = int(r["output_tokens"] or 0)
-            think_t = int(r["thinking_tokens"] or 0)
-            cache_t = int(r["cache_read_tokens"] or 0)
-            tot_t = int(r["total_tokens"] or 0) or (in_t + out_t + think_t)
-            denom = in_t + cache_t
-            hit_rate = round((cache_t / denom) * 100.0, 1) if denom > 0 else 0.0
-            out[eng] = {
-                "calls": int(r["calls"] or 0),
-                "input_tokens": in_t,
-                "output_tokens": out_t,
-                "thinking_tokens": think_t,
-                "cache_read_tokens": cache_t,
-                "total_tokens": tot_t,
-                "cache_hit_rate": hit_rate,
-            }
+            raw_eng = str(r["engine"] or "internal")
+            if raw_eng.startswith("deepseek") or raw_eng == "internal":
+                bucket = "internal"
+            elif raw_eng.startswith("gemini_cli"):
+                bucket = "gemini_cli"
+            else:
+                bucket = "antigravity_cli"
+            cur = out.setdefault(bucket, _empty())
+            cur["calls"] += int(r["calls"] or 0)
+            cur["input_tokens"] += int(r["input_tokens"] or 0)
+            cur["output_tokens"] += int(r["output_tokens"] or 0)
+            cur["thinking_tokens"] += int(r["thinking_tokens"] or 0)
+            cur["cache_read_tokens"] += int(r["cache_read_tokens"] or 0)
+            cur["total_tokens"] += int(r["total_tokens"] or 0) or (
+                int(r["input_tokens"] or 0)
+                + int(r["output_tokens"] or 0)
+                + int(r["thinking_tokens"] or 0)
+            )
+        for cur in out.values():
+            denom = cur["input_tokens"] + cur["cache_read_tokens"]
+            cur["cache_hit_rate"] = round((cur["cache_read_tokens"] / denom) * 100.0, 1) if denom > 0 else 0.0
         return out
 
     def recover_interrupted_runs(self) -> int:
