@@ -530,6 +530,11 @@ function switchMemoryTab(tab) {
     document.getElementById('memory-panel-list')?.classList.remove('hidden');
 
     const isGraph = tab === 'graph';
+    const innerWrap = document.getElementById('memory-inner-wrap');
+    if (innerWrap) {
+        innerWrap.classList.toggle('max-w-4xl', !isGraph);
+        innerWrap.classList.toggle('max-w-7xl', isGraph);
+    }
     document.getElementById('memory-graph-pane')?.classList.toggle('hidden', !isGraph);
     if (isGraph) {
         document.getElementById('memory-list')?.classList.add('hidden');
@@ -556,6 +561,9 @@ function switchMemoryTab(tab) {
 }
 
 let memoryGraphCategory = '';
+let _memoryGraphNodesCache = [];
+let _memoryGraphLinksCache = [];
+let _memoryGraphSelectedId = '';
 
 const _GRAPH_CAT_COLORS = {
     project: '#3b82f6',
@@ -568,6 +576,7 @@ const _GRAPH_CAT_COLORS = {
 
 function selectMemoryGraphCategory(cat) {
     memoryGraphCategory = cat || '';
+    _memoryGraphSelectedId = '';
     document.querySelectorAll('#memory-graph-cats [data-graph-cat]').forEach(btn => {
         const active = (btn.dataset.graphCat || '') === memoryGraphCategory;
         btn.className = active
@@ -575,6 +584,32 @@ function selectMemoryGraphCategory(cat) {
             : 'px-3 py-1.5 rounded-lg text-xs font-medium bg-panel border border-slate-200 dark:border-white/10 text-slate-600 dark:text-slate-300 cursor-pointer';
     });
     loadMemoryGraphView();
+}
+
+function showMemoryGraphEntityList() {
+    _memoryGraphSelectedId = '';
+    document.getElementById('memory-graph-back-btn')?.classList.add('hidden');
+    _renderMemoryGraphSvg(_memoryGraphNodesCache, _memoryGraphLinksCache);
+    _renderMemoryEntityList(_memoryGraphNodesCache);
+}
+
+function _renderMemoryEntityList(nodes) {
+    const detailBox = document.getElementById('memory-graph-detail');
+    if (!detailBox) return;
+    if (!nodes.length) {
+        detailBox.innerHTML = `<p class="text-slate-400">${escapeHtml(t('graph_empty_hint'))}</p>`;
+        return;
+    }
+    detailBox.innerHTML = nodes.slice(0, 20).map(n => `
+        <button type="button" onclick="loadMemoryEntityDetail('${escapeHtml(n.id)}')"
+                class="todos-fade-in w-full text-left p-3 rounded-xl border border-slate-200 dark:border-white/10 hover:border-primary-400 hover:bg-slate-50/70 dark:hover:bg-white/5 transition-all cursor-pointer">
+            <div class="flex items-center justify-between gap-2">
+                <span class="font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(n.name)}</span>
+                <span class="px-1.5 py-0.5 rounded text-[10px] uppercase bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-slate-400">${escapeHtml(n.category)} · ${n.mention_count || 1}</span>
+            </div>
+            ${n.summary ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">${escapeHtml(n.summary)}</p>` : ''}
+        </button>
+    `).join('');
 }
 
 function _renderMemoryGraphSvg(nodes, links) {
@@ -587,8 +622,8 @@ function _renderMemoryGraphSvg(nodes, links) {
         return;
     }
 
-    const w = canvas.clientWidth || 520;
-    const h = 380;
+    const w = Math.max(460, canvas.clientWidth || 620);
+    const h = 460;
     const cx = w / 2;
     const cy = h / 2;
     const radius = Math.min(w, h) * 0.34;
@@ -601,32 +636,57 @@ function _renderMemoryGraphSvg(nodes, links) {
         };
     });
 
-    const edgesSvg = links.map(l => {
-        const a = pos[l.source];
-        const b = pos[l.target];
+    // Deduplicate parallel edges between the same pair of nodes and show count badge
+    const edgeGroups = new Map();
+    for (const l of links) {
+        const key = [l.source, l.target].sort().join('::');
+        const g = edgeGroups.get(key) || { source: l.source, target: l.target, count: 0 };
+        g.count += 1;
+        edgeGroups.set(key, g);
+    }
+
+    const edgesSvg = Array.from(edgeGroups.values()).map(g => {
+        const a = pos[g.source];
+        const b = pos[g.target];
         if (!a || !b) return '';
-        return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.5" />`;
+        const isHighlighted = _memoryGraphSelectedId && (g.source === _memoryGraphSelectedId || g.target === _memoryGraphSelectedId);
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        const badge = g.count > 1
+            ? `<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="9" fill="rgb(var(--cw-panel))" stroke="currentColor" stroke-opacity="0.25" stroke-width="1" />`
+              + `<text x="${mx.toFixed(1)}" y="${(my + 3.5).toFixed(1)}" text-anchor="middle" font-size="9" fill="currentColor" opacity="0.7">${g.count}</text>`
+            : '';
+        return `<line x1="${a.x.toFixed(1)}" y1="${a.y.toFixed(1)}" x2="${b.x.toFixed(1)}" y2="${b.y.toFixed(1)}" stroke="currentColor" stroke-opacity="${isHighlighted ? '0.55' : '0.22'}" stroke-width="${isHighlighted ? '2.2' : '1.4'}" />${badge}`;
     }).join('');
 
     const nodesSvg = nodes.map(n => {
         const p = pos[n.id];
         const fill = _GRAPH_CAT_COLORS[n.category] || '#64748b';
-        const r = Math.min(24, 13 + Math.min(8, Number(n.mention_count || 1) * 1.5));
-        const label = escapeHtml((n.name || '').slice(0, 14));
+        const r = Math.min(24, 14 + Math.min(8, Number(n.mention_count || 1) * 1.2));
+        const selected = n.id === _memoryGraphSelectedId;
+        const label = escapeHtml((n.name || '').slice(0, 16));
+        const halo = selected
+            ? `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r + 6}" fill="${fill}" fill-opacity="0.18" stroke="${fill}" stroke-width="1.5"></circle>`
+            : '';
         return `
-            <g class="cursor-pointer" onclick="loadMemoryEntityDetail('${escapeHtml(n.id)}')">
-                <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" fill="${fill}" fill-opacity="0.88" stroke="#ffffff" stroke-width="1.5"></circle>
-                <text x="${p.x.toFixed(1)}" y="${(p.y + r + 13).toFixed(1)}" text-anchor="middle" font-size="11" fill="currentColor" opacity="0.85">${label}</text>
+            <g class="cursor-pointer" onclick="event.stopPropagation(); loadMemoryEntityDetail('${escapeHtml(n.id)}')">
+                ${halo}
+                <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${r}" fill="${fill}" fill-opacity="0.92" stroke="#ffffff" stroke-width="2"></circle>
+                <text x="${p.x.toFixed(1)}" y="${(p.y + r + 15).toFixed(1)}" text-anchor="middle" font-size="11.5" font-weight="${selected ? '600' : '400'}" fill="currentColor" opacity="${selected ? '1' : '0.85'}">${label}</text>
             </g>
         `;
     }).join('');
 
-    canvas.innerHTML = `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="w-full h-full text-slate-700 dark:text-slate-200">${edgesSvg}${nodesSvg}</svg>`;
+    canvas.innerHTML = `<svg onclick="showMemoryGraphEntityList()" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" class="w-full h-full text-slate-700 dark:text-slate-200">${edgesSvg}${nodesSvg}</svg>`;
 }
 
 function loadMemoryEntityDetail(entityId) {
     const box = document.getElementById('memory-graph-detail');
     if (!box || !entityId) return;
+    _memoryGraphSelectedId = entityId;
+    document.getElementById('memory-graph-back-btn')?.classList.remove('hidden');
+    _renderMemoryGraphSvg(_memoryGraphNodesCache, _memoryGraphLinksCache);
+
     fetch(`/api/memory/entity?id=${encodeURIComponent(entityId)}`)
         .then(r => r.json())
         .then(data => {
@@ -635,24 +695,29 @@ function loadMemoryEntityDetail(entityId) {
             const rels = Array.isArray(e.relations) ? e.relations : [];
             const aliases = Array.isArray(e.aliases) && e.aliases.length ? ` (${e.aliases.join(', ')})` : '';
             box.innerHTML = `
-                <div class="pb-2.5 border-b border-slate-200 dark:border-white/10">
+                <div class="todos-fade-in pb-3 border-b border-slate-200 dark:border-white/10">
                     <div class="flex items-center justify-between gap-2">
                         <span class="text-sm font-semibold text-slate-800 dark:text-slate-100">${escapeHtml(e.name + aliases)}</span>
-                        <span class="px-1.5 py-0.5 rounded text-[10px] uppercase bg-primary-500/15 text-primary-600 dark:text-primary-300">${escapeHtml(e.category)}</span>
+                        <span class="px-2 py-0.5 rounded text-[10px] uppercase font-medium bg-primary-500/15 text-primary-600 dark:text-primary-300">${escapeHtml(e.category)}</span>
                     </div>
                     ${e.summary ? `<p class="text-xs text-slate-500 dark:text-slate-400 mt-1">${escapeHtml(e.summary)}</p>` : ''}
                 </div>
                 <div class="space-y-2">
-                    ${rels.length ? rels.map(r => `
-                        <div class="p-2.5 rounded-lg border border-slate-200 dark:border-white/10 ${r.invalid_at ? 'opacity-55' : ''}">
+                    ${rels.length ? rels.map(r => {
+                        const otherId = r.src_entity_id === e.id ? r.dst_entity_id : r.src_entity_id;
+                        const otherName = r.src_entity_id === e.id ? (r.dst_name || '') : (r.src_name || '');
+                        return `
+                        <div class="todos-fade-in p-2.5 rounded-lg border border-slate-200 dark:border-white/10 ${r.invalid_at ? 'opacity-55' : ''}">
                             <div class="flex items-center justify-between gap-2 mb-1">
-                                <span class="font-medium text-slate-700 dark:text-slate-200">${escapeHtml(r.src_name || '')} → ${escapeHtml(r.dst_name || '')}</span>
-                                <span class="px-1.5 py-0.5 rounded text-[10px] ${r.invalid_at ? 'bg-slate-200 dark:bg-white/10 text-slate-500' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'}">${r.invalid_at ? '历史' : escapeHtml(r.relation_type)}</span>
+                                <button type="button" onclick="loadMemoryEntityDetail('${escapeHtml(otherId)}')" class="font-medium text-slate-700 dark:text-slate-200 hover:text-primary-500 cursor-pointer text-left">
+                                    ${escapeHtml(r.src_name || '')} → ${escapeHtml(r.dst_name || '')}
+                                </button>
+                                <span class="px-1.5 py-0.5 rounded text-[10px] shrink-0 ${r.invalid_at ? 'bg-slate-200 dark:bg-white/10 text-slate-500' : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'}">${r.invalid_at ? '历史' : escapeHtml(r.relation_type)}</span>
                             </div>
                             <p class="text-slate-600 dark:text-slate-300">${escapeHtml(r.fact || r.evidence_excerpt || '')}</p>
                             ${r.evidence_url ? `<a href="${escapeHtml(r.evidence_url)}" target="_blank" rel="noopener" class="inline-block mt-1 text-[11px] text-primary-500 hover:underline truncate max-w-full">${escapeHtml(r.evidence_url)}</a>` : ''}
-                        </div>
-                    `).join('') : `<p class="text-slate-400">${escapeHtml(t('graph_no_relations'))}</p>`}
+                        </div>`;
+                    }).join('') : `<p class="text-slate-400">${escapeHtml(t('graph_no_relations'))}</p>`}
                 </div>
             `;
         })
@@ -680,25 +745,12 @@ function loadMemoryGraphView() {
             }
             const nodes = Array.isArray(data.nodes) ? data.nodes : [];
             const links = Array.isArray(data.links) ? data.links : [];
+            _memoryGraphNodesCache = nodes;
+            _memoryGraphLinksCache = links;
+            _memoryGraphSelectedId = '';
+            document.getElementById('memory-graph-back-btn')?.classList.add('hidden');
             _renderMemoryGraphSvg(nodes, links);
-
-            const detailBox = document.getElementById('memory-graph-detail');
-            if (detailBox) {
-                if (!nodes.length) {
-                    detailBox.innerHTML = `<p class="text-slate-400">${escapeHtml(t('graph_empty_hint'))}</p>`;
-                } else {
-                    detailBox.innerHTML = nodes.slice(0, 12).map(n => `
-                        <button type="button" onclick="loadMemoryEntityDetail('${escapeHtml(n.id)}')"
-                                class="w-full text-left p-2.5 rounded-lg border border-slate-200 dark:border-white/10 hover:border-primary-400 transition-colors cursor-pointer">
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="font-medium text-slate-800 dark:text-slate-100">${escapeHtml(n.name)}</span>
-                                <span class="text-[10px] uppercase text-slate-400">${escapeHtml(n.category)} · ${n.mention_count || 1}</span>
-                            </div>
-                            ${n.summary ? `<p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-2">${escapeHtml(n.summary)}</p>` : ''}
-                        </button>
-                    `).join('');
-                }
-            }
+            _renderMemoryEntityList(nodes);
         })
         .catch(() => {});
     loadMemoryAudioIdeas();
