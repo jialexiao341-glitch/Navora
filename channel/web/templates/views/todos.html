@@ -54,7 +54,7 @@
                                     </button>
                                     <button id="todos-tab-work" type="button" onclick="switchTodosTab('work')" class="todos-tab">
                                         <i class="fas fa-gears text-xs"></i>
-                                        <span data-i18n="todos_tab_work">Work</span>
+                                        <span data-i18n="todos_tab_work">执行</span>
                                     </button>
                                 </div>
 
@@ -133,7 +133,6 @@
                                               class="p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-panel space-y-3">
                                             <div class="flex flex-wrap items-center justify-between gap-2">
                                                 <h3 class="text-sm font-semibold text-slate-800 dark:text-slate-100" data-i18n="sources_add_title">添加被动采集数据源</h3>
-                                                <span class="text-[11px] text-slate-400" data-i18n="sources_add_hint">后台按游标增量同步，自动过滤噪点并提取隐含待办</span>
                                             </div>
                                             <div class="grid sm:grid-cols-3 gap-2.5">
                                                 <select id="conn-type" onchange="onConnectorTypeChange()" class="todos-input text-xs font-medium">
@@ -198,18 +197,16 @@
                                         </div>
                                     </div>
 
-                                    <!-- Pane: Work Dual-Agent Orchestration (Maker + Checker) -->
+                                    <!-- Pane: Dual-Agent Execution (Maker + Checker) -->
                                     <div id="todos-work-pane" class="hidden space-y-5">
                                         <div class="p-3.5 rounded-xl border border-slate-200 dark:border-white/10 bg-panel flex flex-wrap items-center justify-between gap-2">
                                             <div id="work-engines-strip" class="flex flex-wrap items-center gap-2 text-xs"></div>
-                                            <span id="work-mcp-hint" class="text-[11px] text-slate-400 font-mono truncate max-w-xs" title="Navora Local MCP Server"></span>
                                         </div>
 
                                         <form id="work-start-form" onsubmit="submitWorkRun(event)"
                                               class="p-4 rounded-xl border border-slate-200 dark:border-white/10 bg-panel space-y-3">
                                             <div class="flex flex-wrap items-center justify-between gap-2">
-                                                <h3 class="text-sm font-semibold text-slate-800 dark:text-slate-100" data-i18n="work_start_title">发起 Work 双路协同任务</h3>
-                                                <span class="text-[11px] text-slate-400" data-i18n="work_start_hint">Maker 执行交付 + Checker 独立核对，自动产出可预览 HTML</span>
+                                                <h3 class="text-sm font-semibold text-slate-800 dark:text-slate-100" data-i18n="work_start_title">发起协同执行</h3>
                                             </div>
                                             <div class="grid sm:grid-cols-3 gap-2.5">
                                                 <input id="work-title" type="text" required maxlength="200"
@@ -217,14 +214,14 @@
                                                        placeholder="任务标题，如：制作本周订单看板并核对数据"
                                                        class="todos-input text-xs sm:col-span-2">
                                                 <select id="work-mode" class="todos-input text-xs font-medium">
-                                                    <option value="maker_checker" data-i18n="work_mode_dual">双路协作 (Maker + Checker)</option>
-                                                    <option value="single" data-i18n="work_mode_single">单路执行 (Maker)</option>
+                                                    <option value="maker_checker" data-i18n="work_mode_dual">双路协作（执行 + 核对）</option>
+                                                    <option value="single" data-i18n="work_mode_single">单路执行</option>
                                                 </select>
                                             </div>
                                             <div class="grid sm:grid-cols-2 gap-2.5">
                                                 <input id="work-prompt" type="text"
                                                        data-i18n-placeholder="work_prompt_ph"
-                                                       placeholder="补充要求或数据文件路径（可选）"
+                                                       placeholder="补充要求或背景说明（可选）"
                                                        class="todos-input text-xs">
                                                 <input id="work-attachment" type="text"
                                                        data-i18n-placeholder="work_attachment_ph"
@@ -235,16 +232,16 @@
                                                 <button id="work-start-btn" type="submit"
                                                         class="todos-btn-anim h-8 px-4 rounded-lg bg-primary-500 hover:bg-primary-600 text-white text-xs font-medium cursor-pointer inline-flex items-center gap-1.5">
                                                     <i class="fas fa-play text-[10px]"></i>
-                                                    <span data-i18n="work_start_btn">启动 Work</span>
+                                                    <span data-i18n="work_start_btn">开始执行</span>
                                                 </button>
                                             </div>
                                         </form>
 
                                         <div>
-                                            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2.5" data-i18n="work_runs_title">Work 执行与核对看板</h3>
+                                            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2.5" data-i18n="work_runs_title">执行记录</h3>
                                             <div id="work-runs-empty" class="todos-empty-box hidden flex-col items-center justify-center text-center">
-                                                <p class="text-sm text-slate-600 dark:text-slate-300 font-medium" data-i18n="work_runs_empty">暂无 Work 执行记录</p>
-                                                <p class="text-xs text-slate-400 mt-1" data-i18n="work_runs_empty_hint">可在上方发起任务，或在「今天的待办」中点击双路 Work 按钮一键派发</p>
+                                                <p class="text-sm text-slate-600 dark:text-slate-300 font-medium" data-i18n="work_runs_empty">暂无执行记录</p>
+                                                <p class="text-xs text-slate-400 mt-1" data-i18n="work_runs_empty_hint">在上方发起任务，或在待办中一键协同执行</p>
                                             </div>
                                             <div id="work-runs-list" class="space-y-3"></div>
                                         </div>

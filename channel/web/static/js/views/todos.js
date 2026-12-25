@@ -140,7 +140,7 @@ function _renderTodoCard(item) {
             );
         } else {
             actions.push(
-                `<button type="button" onclick="launchWorkFromTodo('${escapeHtml(item.id)}')" title="${escapeHtml(t('work_start_hint'))}" class="todos-btn-anim px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-500 hover:bg-indigo-600 text-white cursor-pointer inline-flex items-center gap-1"><i class="fas fa-gears text-[10px]"></i>Work</button>`
+                `<button type="button" onclick="launchWorkFromTodo('${escapeHtml(item.id)}')" class="todos-btn-anim px-2.5 py-1 rounded-lg text-xs font-medium bg-indigo-500 hover:bg-indigo-600 text-white cursor-pointer inline-flex items-center gap-1"><i class="fas fa-gears text-[10px]"></i>${escapeHtml(t('todos_tab_work'))}</button>`
             );
             actions.push(
                 `<button type="button" onclick="dispatchTodoToWork('${escapeHtml(item.id)}')" title="${escapeHtml(t('todos_dispatch_tip'))}" class="todos-btn-anim px-2.5 py-1 rounded-lg text-xs font-medium bg-primary-500 hover:bg-primary-600 text-white cursor-pointer inline-flex items-center gap-1"><i class="fas fa-paper-plane text-[10px]"></i>${escapeHtml(t('todos_dispatch_btn'))}</button>`
@@ -493,7 +493,7 @@ function _renderWorkWorkerCard(w) {
         : w.status === 'done'
             ? 'bg-emerald-500'
             : isMaker ? 'bg-primary-500' : 'bg-indigo-500';
-    const roleLabel = isMaker ? 'Maker · 执行交付' : 'Checker · 独立核对';
+    const roleLabel = isMaker ? '执行者' : '独立核对';
     return `
         <div class="p-3 rounded-lg border border-slate-200 dark:border-white/10 bg-canvas/60 space-y-2">
             <div class="flex items-center justify-between gap-2 text-xs">
