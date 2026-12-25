@@ -110,7 +110,7 @@
 /* Two-pane workbench body */
 .todos-body {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 370px);
+    grid-template-columns: minmax(0, 1fr) minmax(340px, 410px);
     flex: 1;
     min-height: 0;
 }

@@ -69,7 +69,12 @@ class WorkQuotaHandler:
             antigravity = fetch_antigravity_quota(force_refresh=force)
             deepseek = fetch_deepseek_balance(force_refresh=force)
             gemini_cli = get_gemini_cli_quota_info()
-            local_usage = get_work_store().usage_summary()
+            wstore = get_work_store()
+            local_usage = wstore.usage_summary()
+            by_engine = wstore.usage_by_engine()
+            antigravity["usage"] = by_engine.get("antigravity_cli", {})
+            deepseek["usage"] = by_engine.get("internal", {})
+            gemini_cli["usage"] = by_engine.get("gemini_cli", {})
             return json.dumps(
                 {
                     "status": "success",
@@ -78,6 +83,7 @@ class WorkQuotaHandler:
                     "deepseek": deepseek,
                     "gemini_cli": gemini_cli,
                     "local_usage": local_usage,
+                    "usage_by_engine": by_engine,
                 },
                 ensure_ascii=False,
             )

@@ -280,3 +280,57 @@ class WorkStore:
             "total_tokens": tot_t,
             "cache_hit_rate": hit_rate,
         }
+
+    def usage_by_engine(self) -> Dict[str, Dict[str, Any]]:
+        """Aggregate token consumption & cache hit rate grouped by engine."""
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT
+                    engine,
+                    COUNT(*) AS calls,
+                    COALESCE(SUM(input_tokens), 0) AS input_tokens,
+                    COALESCE(SUM(output_tokens), 0) AS output_tokens,
+                    COALESCE(SUM(thinking_tokens), 0) AS thinking_tokens,
+                    COALESCE(SUM(cache_read_tokens), 0) AS cache_read_tokens,
+                    COALESCE(SUM(total_tokens), 0) AS total_tokens
+                FROM work_workers
+                GROUP BY engine
+                """
+            ).fetchall()
+
+        def _empty() -> Dict[str, Any]:
+            return {
+                "calls": 0,
+                "input_tokens": 0,
+                "output_tokens": 0,
+                "thinking_tokens": 0,
+                "cache_read_tokens": 0,
+                "total_tokens": 0,
+                "cache_hit_rate": 0.0,
+            }
+
+        out: Dict[str, Dict[str, Any]] = {
+            "antigravity_cli": _empty(),
+            "gemini_cli": _empty(),
+            "internal": _empty(),
+        }
+        for r in rows:
+            eng = str(r["engine"] or "internal")
+            in_t = int(r["input_tokens"] or 0)
+            out_t = int(r["output_tokens"] or 0)
+            think_t = int(r["thinking_tokens"] or 0)
+            cache_t = int(r["cache_read_tokens"] or 0)
+            tot_t = int(r["total_tokens"] or 0) or (in_t + out_t + think_t)
+            denom = in_t + cache_t
+            hit_rate = round((cache_t / denom) * 100.0, 1) if denom > 0 else 0.0
+            out[eng] = {
+                "calls": int(r["calls"] or 0),
+                "input_tokens": in_t,
+                "output_tokens": out_t,
+                "thinking_tokens": think_t,
+                "cache_read_tokens": cache_t,
+                "total_tokens": tot_t,
+                "cache_hit_rate": hit_rate,
+            }
+        return out
