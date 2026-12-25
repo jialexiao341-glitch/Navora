@@ -203,6 +203,8 @@ WORK_ANTIGRAVITY_MODELS: List[Tuple[str, str]] = [
 ]
 
 WORK_DEEPSEEK_MODELS: List[Tuple[str, str]] = [
+    ("deepseek-flash", "DeepSeek V4.1 Flash"),
+    ("deepseek-v4-pro", "DeepSeek V4 Pro"),
     ("deepseek-chat", "DeepSeek Chat"),
     ("deepseek-reasoner", "DeepSeek Reasoner"),
 ]

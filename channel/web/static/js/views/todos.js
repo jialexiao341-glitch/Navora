@@ -820,12 +820,12 @@ function _populateWorkModelSelects(options) {
     if (makerSel) {
         const saved = localStorage.getItem('navora_work_maker_model') || '';
         makerSel.innerHTML = htmlStr;
-        makerSel.value = pickDefault(saved, ['antigravity_cli:gemini-4-neon-medium', 'deepseek:deepseek-chat', 'internal:builtin']);
+        makerSel.value = pickDefault(saved, ['antigravity_cli:gemini-4-neon-medium', 'deepseek:deepseek-flash', 'deepseek:deepseek-chat', 'internal:builtin']);
     }
     if (checkerSel) {
         const saved = localStorage.getItem('navora_work_checker_model') || '';
         checkerSel.innerHTML = htmlStr;
-        checkerSel.value = pickDefault(saved, ['deepseek:deepseek-chat', 'internal:builtin', 'antigravity_cli:gemini-4-carbon-medium']);
+        checkerSel.value = pickDefault(saved, ['deepseek:deepseek-flash', 'deepseek:deepseek-v4-pro', 'internal:builtin', 'antigravity_cli:gemini-4-carbon-medium']);
     }
 }
 

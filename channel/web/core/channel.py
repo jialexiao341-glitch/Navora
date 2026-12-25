@@ -185,6 +185,14 @@ class WebChannel(ChatChannel):
             agent_id = context.get("agent_id") or self.request_to_agent.get(request_id)
             session_queue_key = self._session_queue_key(session_id, agent_id)
 
+            # Auto-mark dispatched todo as done once the chat reply finishes
+            if str(session_id).startswith("todo_") and not getattr(reply, "sse_phase", False):
+                try:
+                    from agent.todo.service import get_todo_store
+                    get_todo_store().complete_by_session(str(session_id))
+                except Exception:
+                    pass
+
             # SSE mode: append events to the replay log.
             if request_id in self.sse_streams:
                 content = reply.content if reply.content is not None else ""

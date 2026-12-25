@@ -259,6 +259,23 @@ class TodoStore:
             row = conn.execute("SELECT * FROM todos WHERE id = ?", (todo_id,)).fetchone()
         return self._row_to_dict(row) if row else None
 
+    def complete_by_session(self, session_id: str, *, now_ts: Optional[float] = None) -> int:
+        """Mark in_progress todos bound to a dispatched chat session as done."""
+        sid = (session_id or "").strip()
+        if not sid:
+            return 0
+        ts = float(now_ts if now_ts is not None else time.time())
+        with self._lock, self._connect() as conn:
+            cur = conn.execute(
+                """
+                UPDATE todos
+                SET status = 'done', completed_at = ?, updated_at = ?
+                WHERE session_id = ? AND status = 'in_progress'
+                """,
+                (ts, ts, sid),
+            )
+            return cur.rowcount
+
     def update_todo(
         self,
         todo_id: str,
